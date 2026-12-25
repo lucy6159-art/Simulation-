@@ -1,0 +1,2437 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>oCVD PEDOT × 페로브스카이트 ASE 시뮬레이터</title>
+<meta name="description" content="페로브스카이트 박막 도파로에서 PEDOT 흡수층의 흡수 손실과 계면 quenching이 ASE 문턱에 주는 영향을 계산하는 시뮬레이터. 선배 시료 재현, 퍼듀 PEDOT 사양, 설명 문서 포함.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&amp;family=IBM+Plex+Sans+KR:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+:root {
+  /* layout: a parameter rail on the left that stays in view, results stream on the right; one column below 980px */
+  --bg: #f1f3f6;
+  --surface: #ffffff;
+  --sunken: #f6f7f9;
+  --ink: #191919;
+  --ink2: #666666;
+  --line: #e7e7e7;
+  --axis: #c2c2c2;
+  --accent: #17457c;
+  --accent-ink: #ffffff;
+  --focus: #257de0;
+  --s1: #257de0;
+  --s2: #f47230;
+  --s3: #00b894;
+  --s4: #f2a600;
+  --pvk: #6f5543;
+  --sio2: #c3ced9;
+  --air: #ffffff;
+  --note-bg: #edf2f9;
+  --warn-bg: #fff2d9;
+  --warn-ink: #6f4300;
+  --crit-bg: #fdebe9;
+  --crit-ink: #8f1d15;
+  --heat0: #ffffff;
+  --heat1: #74abea;
+  --heat2: #0c3b84;
+  --font-body: "IBM Plex Sans KR", "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", system-ui, sans-serif;
+  --font-num: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Consolas, "Malgun Gothic", monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #101112;
+    --surface: #191919;
+    --sunken: #212224;
+    --ink: #efefef;
+    --ink2: #9c9c9c;
+    --line: #303030;
+    --axis: #474747;
+    --accent: #a3c6f1;
+    --accent-ink: #0c1a2b;
+    --focus: #338ced;
+    --s1: #338ced;
+    --s2: #e76624;
+    --s3: #00a888;
+    --s4: #d28e05;
+    --pvk: #a58263;
+    --sio2: #434e5a;
+    --air: #191919;
+    --note-bg: #1d2631;
+    --warn-bg: #33280f;
+    --warn-ink: #f0c877;
+    --crit-bg: #3a1b18;
+    --crit-ink: #f2a59e;
+    --heat0: #191919;
+    --heat1: #2f6ec0;
+    --heat2: #d4e6ff;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #101112;
+  --surface: #191919;
+  --sunken: #212224;
+  --ink: #efefef;
+  --ink2: #9c9c9c;
+  --line: #303030;
+  --axis: #474747;
+  --accent: #a3c6f1;
+  --accent-ink: #0c1a2b;
+  --focus: #338ced;
+  --s1: #338ced;
+  --s2: #e76624;
+  --s3: #00a888;
+  --s4: #d28e05;
+  --pvk: #a58263;
+  --sio2: #434e5a;
+  --air: #191919;
+  --note-bg: #1d2631;
+  --warn-bg: #33280f;
+  --warn-ink: #f0c877;
+  --crit-bg: #3a1b18;
+  --crit-ink: #f2a59e;
+  --heat0: #191919;
+  --heat1: #2f6ec0;
+  --heat2: #d4e6ff;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 400 14px/1.55 var(--font-body); }
+h1 { font-size: 22px; line-height: 1.25; font-weight: 600; margin: 0; letter-spacing: -0.01em; text-wrap: balance; }
+h2 { font-size: 15px; line-height: 1.35; font-weight: 600; margin: 0; text-wrap: balance; }
+h3 { font-size: 13px; line-height: 1.4; font-weight: 600; margin: 0; text-wrap: balance; }
+p { margin: 0; }
+sub { font-size: 0.78em; line-height: 0; }
+.num { font-family: var(--font-num); font-variant-numeric: tabular-nums; }
+.sub { color: var(--ink2); font-size: 13px; }
+.stack { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+
+.top { display: flex; flex-wrap: wrap; gap: 12px 28px; align-items: flex-end; justify-content: space-between; max-width: 1500px; margin: 0 auto; padding: 22px 20px 14px; }
+.top .lede { color: var(--ink2); max-width: 66ch; margin-top: 6px; }
+.runbar { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+.runbar label { display: inline-flex; gap: 6px; align-items: center; font-size: 13px; }
+.status { color: var(--ink2); font-size: 13px; min-width: 14ch; }
+
+.app { display: grid; grid-template-columns: minmax(320px, 404px) minmax(0, 1fr); gap: 16px; align-items: start; max-width: 1500px; margin: 0 auto; padding: 0 20px 48px; }
+.rail { display: flex; flex-direction: column; gap: 12px; position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow: auto; padding-right: 4px; min-width: 0; }
+.results { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.runbar .jump { display: none; }
+@media (max-width: 980px) {
+  .app { grid-template-columns: minmax(0, 1fr); }
+  .rail { position: static; max-height: none; overflow: visible; padding-right: 0; }
+  .runbar .jump { display: inline-block; }
+}
+
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.card > header { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; justify-content: space-between; }
+.card > header .sub { max-width: 78ch; }
+
+/* form rows */
+.f { display: grid; grid-template-columns: minmax(0, 1fr) 138px; gap: 4px 10px; align-items: center; }
+.f > label { font-size: 13px; }
+.f .hint, .hint { color: var(--ink2); font-size: 12px; line-height: 1.5; }
+.f .hint, .f .span { grid-column: 1 / -1; }
+.f.wide { grid-template-columns: minmax(0, 1fr); }
+.inp { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.inp input, .inp select { width: 100%; }
+.inp .u { color: var(--ink2); font-size: 12px; white-space: nowrap; min-width: 34px; }
+input[type="number"], input[type="text"], select, textarea {
+  font: inherit; font-family: var(--font-num); font-size: 13px; color: var(--ink); background: var(--sunken);
+  border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; min-width: 0;
+}
+select { font-family: var(--font-body); }
+textarea { width: 100%; min-height: 116px; resize: vertical; line-height: 1.45; }
+input[type="range"] { width: 100%; accent-color: var(--accent); }
+input[type="checkbox"] { accent-color: var(--accent); width: 15px; height: 15px; margin: 0; }
+input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+input[aria-invalid="true"] { border-color: var(--crit-ink); }
+.chk { display: flex; gap: 8px; align-items: center; font-size: 13px; }
+.chk.top-gap { margin-top: 2px; }
+
+.seg { display: flex; flex-wrap: wrap; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--sunken); }
+.seg label { flex: 1 1 auto; text-align: center; padding: 6px 10px; font-size: 13px; cursor: pointer; position: relative; white-space: nowrap; border-left: 1px solid var(--line); margin-left: -1px; }
+.seg input { position: absolute; opacity: 0; pointer-events: none; }
+.seg label.on { background: var(--accent); color: var(--accent-ink); }
+.seg label:focus-within { outline: 2px solid var(--focus); outline-offset: -2px; }
+
+.btn { font: inherit; font-size: 13px; font-weight: 500; color: var(--ink); background: var(--surface); border: 1px solid var(--axis); border-radius: 7px; padding: 6px 12px; cursor: pointer; }
+.btn:hover:not(:disabled) { border-color: var(--ink2); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.btn.small { padding: 3px 9px; font-size: 12px; }
+.btn:disabled { opacity: 0.5; cursor: default; }
+.btnrow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+/* section cards in the rail */
+.sec { border: 1px solid var(--line); border-radius: 8px; padding: 9px 10px 10px; display: flex; flex-direction: column; gap: 8px; background: var(--sunken); }
+.sec-h { display: flex; gap: 10px; align-items: center; justify-content: space-between; }
+.sec-h .sub { margin-right: auto; font-size: 12px; }
+.sec-g { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 10px; }
+.f2 { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.f2 > label { font-size: 12px; color: var(--ink2); }
+.f2.chk { flex-direction: row; align-items: center; gap: 8px; align-self: end; padding-bottom: 5px; }
+.f2.chk > label { font-size: 13px; color: var(--ink); }
+.sec input[type="number"], .sec select { background: var(--surface); }
+
+/* cross-section drawing */
+.schem { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.schem-item { margin: 0; display: flex; flex-direction: column; gap: 3px; }
+.schem-item svg { display: block; max-width: 100%; border: 1px solid var(--line); border-radius: 4px; }
+.schem-item figcaption { font-size: 12px; color: var(--ink2); }
+.m-air { fill: var(--air); }
+.m-sio2 { fill: var(--sio2); }
+.m-pvk { fill: var(--pvk); }
+.dim { stroke: var(--ink2); stroke-width: 1; }
+.dimt { font-size: 11px; fill: var(--ink2); font-family: var(--font-body); }
+.matkey { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--ink2); }
+.matkey i { display: inline-block; width: 12px; height: 12px; border-radius: 2px; margin-right: 6px; vertical-align: -2px; border: 1px solid var(--axis); }
+.matkey .k-pvk { background: var(--pvk); }
+.matkey .k-sio2 { background: var(--sio2); }
+.matkey .k-air { background: var(--air); }
+
+/* summary */
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.tile { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px 13px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.tile.hero { border: 1.5px solid var(--accent); }
+.tile .k { font-size: 12px; color: var(--ink2); }
+.tile .v { font-family: var(--font-num); font-variant-numeric: tabular-nums; font-size: 26px; font-weight: 500; line-height: 1.2; letter-spacing: -0.01em; overflow-wrap: anywhere; }
+.tile .v small { font-size: 13px; font-weight: 400; color: var(--ink2); margin-left: 5px; letter-spacing: 0; }
+.tile .s { font-size: 12px; color: var(--ink2); }
+.split { display: flex; height: 10px; gap: 2px; margin: 6px 0 4px; }
+.split span { display: block; border-radius: 3px; min-width: 2px; }
+.split .p-surf, .key .p-surf { background: var(--ink); }
+.split .p-edge, .key .p-edge { background: var(--ink2); }
+.split .p-loss, .key .p-loss { background: var(--axis); }
+.key { display: flex; flex-direction: column; gap: 1px; font-size: 12px; color: var(--ink2); }
+.key i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 6px; }
+.key b { font-weight: 500; color: var(--ink); font-family: var(--font-num); }
+.pills { display: flex; flex-wrap: wrap; gap: 8px; }
+.pill { display: inline-flex; gap: 7px; align-items: center; border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 3px 11px; font-size: 12px; color: var(--ink2); }
+.pill b { font-weight: 500; color: var(--ink); }
+.dotc { display: inline-block; width: 9px; height: 9px; border-radius: 50%; }
+
+.callout { display: flex; gap: 10px; align-items: flex-start; border-radius: 8px; padding: 9px 12px; font-size: 13px; background: var(--note-bg); }
+.callout .tag { font-weight: 600; white-space: nowrap; display: inline-flex; gap: 6px; align-items: center; }
+.callout .ic { display: inline-flex; width: 16px; height: 16px; border-radius: 50%; border: 1.5px solid currentColor; align-items: center; justify-content: center; font-size: 11px; font-weight: 600; line-height: 1; }
+.callout.warn { background: var(--warn-bg); color: var(--warn-ink); }
+.callout.crit { background: var(--crit-bg); color: var(--crit-ink); }
+
+/* tables */
+.tw { overflow-x: auto; min-width: 0; }
+table.data { border-collapse: collapse; width: 100%; font-size: 13px; }
+table.data th { font-weight: 500; font-size: 12px; color: var(--ink2); text-align: right; padding: 6px 10px; border-bottom: 1px solid var(--axis); white-space: nowrap; }
+table.data td { padding: 6px 10px; border-bottom: 1px solid var(--line); text-align: right; font-family: var(--font-num); font-variant-numeric: tabular-nums; white-space: nowrap; }
+table.data th:first-child, table.data td:first-child, table.data .l { text-align: left; }
+table.data td.l { font-family: var(--font-body); }
+table.data tr.click { cursor: pointer; }
+table.data tr.click:hover td { background: var(--sunken); }
+table.data tr.sel td { background: var(--note-bg); }
+table.data tr:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+
+/* charts */
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 18px 22px; min-width: 0; }
+.chart { position: relative; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.chart svg { display: block; max-width: 100%; touch-action: pan-y; }
+.chart .grid { stroke: var(--line); stroke-width: 1; }
+.chart .axis { stroke: var(--axis); stroke-width: 1; }
+.chart text { font-family: var(--font-body); font-size: 11px; fill: var(--ink2); }
+.chart text.num { font-family: var(--font-num); }
+.chart text.lab { fill: var(--ink); }
+.chart .band { fill: var(--ink2); opacity: 0.1; }
+.chart .vl { stroke: var(--ink2); stroke-width: 1; stroke-dasharray: 3 3; }
+.chart .cross { stroke: var(--ink2); stroke-width: 1; }
+.chart .ring { stroke: var(--surface); stroke-width: 2; }
+.chart .empty, .empty { color: var(--ink2); font-size: 13px; }
+.legend { display: flex; flex-wrap: wrap; gap: 3px 16px; font-size: 12px; color: var(--ink2); }
+.sw { display: inline-block; width: 14px; height: 0; border-top: 3px solid currentColor; border-radius: 2px; vertical-align: middle; margin-right: 6px; }
+.sw.dash { border-top-style: dashed; border-top-width: 2px; }
+.sw.dot { width: 9px; height: 9px; border: 0; border-radius: 50%; background: currentColor; }
+.legend .lg, .tip .r > span { color: var(--ink2); }
+.tip { position: absolute; pointer-events: none; background: var(--surface); border: 1px solid var(--axis); border-radius: 8px; padding: 7px 10px; font-size: 12px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.14); min-width: 130px; z-index: 5; display: none; }
+.tip .h { color: var(--ink); font-weight: 500; margin-bottom: 3px; }
+.tip .r { display: flex; justify-content: space-between; gap: 16px; align-items: center; white-space: nowrap; }
+.tip .r b { font-weight: 500; font-family: var(--font-num); color: var(--ink); }
+details.tv { font-size: 12px; color: var(--ink2); }
+details.tv summary { cursor: pointer; width: max-content; }
+.tv-body { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; margin-top: 8px; }
+.tv-body .tw { width: 100%; max-height: 320px; overflow: auto; }
+
+/* field map */
+.fieldrow { display: flex; flex-wrap: wrap; gap: 14px 22px; align-items: flex-start; }
+.fieldrow .ctl { display: flex; flex-direction: column; gap: 8px; min-width: 210px; flex: 0 1 250px; }
+.fieldrow .view { flex: 1 1 340px; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.fieldrow canvas { display: block; border: 1px solid var(--line); border-radius: 4px; max-width: 100%; }
+.cbar { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--ink2); }
+.cbar i { display: block; width: 120px; height: 9px; border-radius: 2px; border: 1px solid var(--line); background: linear-gradient(90deg, var(--heat0), var(--heat1), var(--heat2)); }
+
+/* sweep */
+.sweepctl { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px 12px; align-items: end; }
+.sweepctl .f2 > label { color: var(--ink); }
+progress { width: 160px; height: 8px; accent-color: var(--accent); }
+.stale { opacity: .45; }
+.empty { color: var(--ink2); font-size: 13px; margin: 0; }
+
+.prose { max-width: 76ch; display: flex; flex-direction: column; gap: 8px; }
+.prose ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
+.prose li, .prose p { font-size: 13px; }
+.cols2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px 28px; }
+
+.dialog { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.45); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 50; }
+.dialog-box { background: var(--surface); color: var(--ink); border-radius: 10px; padding: 16px; width: min(560px, 100%); display: flex; flex-direction: column; gap: 10px; }
+.dialog-box textarea { min-height: 180px; }
+.copybuf { position: fixed; left: -9999px; top: 0; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .btn, .seg label { transition: background-color 0.12s, border-color 0.12s; }
+}
+@media (max-width: 480px) {
+  .top { padding: 16px 16px 10px; }
+  .app { padding: 0 16px 36px; }
+  .f { grid-template-columns: minmax(0, 1fr) 118px; }
+  .grid2 { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* tabs */
+.tabs { display: flex; flex-wrap: wrap; gap: 2px; border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 6; background: var(--bg); padding-top: 4px; }
+.tabs button { font: inherit; font-size: 13px; font-weight: 500; color: var(--ink2); background: none; border: 0; border-bottom: 2px solid transparent; padding: 8px 12px; cursor: pointer; margin-bottom: -1px; border-radius: 6px 6px 0 0; white-space: nowrap; }
+.tabs button:hover { color: var(--ink); background: var(--sunken); }
+.tabs button[aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); }
+.tabs button:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+
+/* cover layers, diverging colours */
+:root { --cov0: #8fb8a6; --cov1: #d9c58f; --div0: #b4501e; --divm: #f1f1f1; --div1: #1d4f91; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --cov0: #3f6e5f; --cov1: #7a6a3a; --div0: #e58a55; --divm: #262626; --div1: #6fa8ee; } }
+:root[data-theme="dark"] { --cov0: #3f6e5f; --cov1: #7a6a3a; --div0: #e58a55; --divm: #262626; --div1: #6fa8ee; }
+.m-cov0 { fill: var(--cov0); }
+.m-cov1 { fill: var(--cov1); }
+.matkey .k-cov0 { background: var(--cov0); }
+.matkey .k-cov1 { background: var(--cov1); }
+.card h3 { margin-top: 4px; }
+
+/* 2-D maps */
+.map2d { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.mapwrap { position: relative; max-width: 100%; outline: none; }
+.mapwrap:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 4px; }
+.mapwrap.pickable { cursor: crosshair; }
+.mapwrap canvas { position: absolute; display: block; background: var(--sunken); }
+.mapwrap svg { position: absolute; left: 0; top: 0; display: block; }
+.mapwrap .axis { stroke: var(--axis); stroke-width: 1; }
+.mapwrap text { font-family: var(--font-body); font-size: 11px; fill: var(--ink2); }
+.mapwrap text.num { font-family: var(--font-num); }
+.mapwrap text.lab { fill: var(--ink); }
+.mapwrap .cross { stroke: var(--ink); stroke-width: 1; opacity: 0.55; }
+.mapwrap .mline { stroke-width: 2; stroke-linejoin: round; }
+.mapwrap .mhalo { stroke: var(--surface); stroke-width: 4; opacity: 0.6; stroke-linejoin: round; }
+.mapwrap .mpick { stroke: var(--ink); stroke-width: 1.5; fill: none; }
+.mapwrap .ring { stroke: var(--surface); stroke-width: 2; }
+.cbar i.div { background: linear-gradient(90deg, var(--div0), var(--divm), var(--div1)); }
+.sw.box { width: 11px; height: 11px; border: 0; border-radius: 2px; background: currentColor; }
+.fieldbox { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.fieldbox canvas { display: block; border: 1px solid var(--line); border-radius: 4px; max-width: 100%; }
+
+/* explorer findings */
+.finds { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
+.find { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px 11px; display: flex; flex-direction: column; gap: 6px; background: var(--sunken); min-width: 0; }
+.find .ft { display: flex; gap: 8px; align-items: baseline; }
+.find .rank { font-family: var(--font-num); font-size: 12px; color: var(--ink2); }
+.find h3 { margin: 0; }
+.find p { font-size: 13px; }
+.find .meta { font-size: 12px; color: var(--ink2); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+.verdict-ok { color: var(--accent); }
+
+/* tab bar: the tab list plus a shortcut to the guide of the open tab */
+.tabs { align-items: flex-end; }
+.tablist { display: contents; }               /* the tabs and the shortcut share one wrapping row */
+.tabs .tabhelp { margin: 0 0 5px auto; align-self: center; font-size: 12px; font-weight: 400; color: var(--ink2); background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 3px 11px; }
+.tabs .tabhelp:hover { color: var(--ink); background: var(--sunken); }
+.tabs .tabhelp:focus-visible { outline-offset: 2px; }
+
+/* usage guide: running text plus term / explanation lists */
+.guide { max-width: 104ch; display: flex; flex-direction: column; gap: 10px; }
+.guide p { margin: 0; }
+.guide p, .guide li, .guide dt, .guide dd { font-size: 13px; }
+.guide ol, .guide ul { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 5px; }
+.guide h3 { font-size: 14px; margin-top: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
+.gl { display: grid; grid-template-columns: minmax(8em, 14em) minmax(0, 1fr); margin: 0; }
+.gl dt { font-weight: 500; padding: 7px 16px 7px 0; border-top: 1px solid var(--line); }
+.gl dd { margin: 0; padding: 7px 0; border-top: 1px solid var(--line); }
+.gl dt:first-of-type, .gl dt:first-of-type + dd { border-top: 0; }
+.gtoc { display: flex; flex-wrap: wrap; gap: 6px; }
+.gtoc button { font: inherit; font-size: 12px; color: var(--ink); background: var(--note-bg); border: 0; border-radius: 999px; padding: 4px 11px; cursor: pointer; }
+.gtoc button:hover { text-decoration: underline; }
+.gtoc button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+@media (max-width: 640px) {
+  .gl { grid-template-columns: minmax(0, 1fr); }
+  .gl dt { padding-bottom: 0; }
+  .gl dd { border-top: 0; padding-top: 2px; }
+  .gl dt:first-of-type + dd { border-top: 0; }
+}
+.report { font-family: var(--font-num); font-size: 12px; white-space: pre; overflow-x: auto; background: var(--sunken); border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; margin: 0; max-height: 340px; }
+
+/* additions for the PEDOT simulator */
+.eq { overflow-x: auto; overflow-y: hidden; margin: 2px 0 4px; padding: 4px 0; }
+.eq math { font-size: 1.08em; }
+math { font-family: "Latin Modern Math", "STIX Two Math", "Cambria Math", "Times New Roman", serif; }
+.guide table.data th, .guide table.data td { white-space: normal; text-align: left; font-family: var(--font-body); vertical-align: top; }
+#layerTable table.data td:first-child, #srTab1 table.data td:nth-child(2), #srTab2 table.data td:first-child, #srTab3 table.data td:first-child, #vOut table.data td:first-child { font-family: var(--font-body); text-align: left; }
+#vOut table.data td { white-space: normal; }
+.tile .v { font-size: 24px; }
+.sec .inp input { min-width: 0; }
+.guide dt { scroll-margin-top: 60px; } .guide h3 { scroll-margin-top: 60px; }
+
+</style>
+</head>
+<body>
+<header class="top">
+  <div>
+    <h1>oCVD PEDOT × 페로브스카이트 ASE 시뮬레이터</h1>
+    <p class="lede">페로브스카이트 박막 도파로 옆에 PEDOT 같은 흡수층이 있을 때, 도파 모드의 흡수 손실(복소 굴절률 모드 계산)과 계면 quenching(깊이 방향 캐리어 모델)이 ASE 문턱을 얼마나 올리는지 계산합니다. 이현지 선배 시료 재현, 퍼듀 PEDOT 요청 사양, 설명 문서를 함께 담았습니다.</p>
+  </div>
+  <div class="runbar">
+    <button class="btn small jump" type="button" id="jumpBtn">결과로 이동 ↓</button>
+    <span class="status" id="status" role="status" aria-live="polite"></span>
+  </div>
+</header>
+
+<main class="app">
+  <aside class="rail" id="rail" aria-label="입력 패널">
+
+    <section class="card">
+      <header><h2>파장과 페로브스카이트</h2></header>
+      <div class="f">
+        <label for="preset">재료 빠른 설정</label>
+        <div class="inp"><select id="preset">
+          <option value="fa">FAPbBr₃ (ASE 555 nm)</option>
+          <option value="ma">MAPbI₃ (ASE 790 nm)</option>
+          <option value="custom">직접 입력</option>
+        </select></div>
+        <p class="hint">고르면 파장, 굴절률, 두께가 선배 시료 계산에 쓴 값으로 바뀝니다. 층의 n, k도 그 파장 값으로 다시 채워집니다.</p>
+      </div>
+      <div class="f">
+        <label for="lam">ASE 파장 λ</label>
+        <div class="inp"><input type="number" id="lam" step="1" min="300" max="1500"><span class="u">nm</span></div>
+      </div>
+      <div class="f">
+        <label for="nP">페로브스카이트 굴절률 n</label>
+        <div class="inp"><input type="number" id="nP" step="0.01" min="1.2" max="4"><span class="u"></span></div>
+      </div>
+      <div class="f">
+        <label for="tP">페로브스카이트 두께</label>
+        <div class="inp"><input type="number" id="tP" step="10" min="20" max="2000"><span class="u">nm</span></div>
+        <p class="hint">선배 시료의 실제 두께는 기록이 없습니다. 몬테카를로에서는 250 nm일 때 실측과 가장 잘 맞았습니다.</p>
+      </div>
+      <div class="f">
+        <label for="nSub">기판 굴절률</label>
+        <div class="inp"><input type="number" id="nSub" step="0.01" min="1" max="3"><span class="u"></span></div>
+      </div>
+      <div class="f">
+        <label for="nTop">맨 위 매질 굴절률</label>
+        <div class="inp"><input type="number" id="nTop" step="0.01" min="1" max="3"><span class="u"></span></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <header><h2>층 구조</h2></header>
+      <div class="btnrow" role="group" aria-label="구조 빠른 선택">
+        <button class="btn small" type="button" data-stack="cvd">유리/CVD/페로브</button>
+        <button class="btn small" type="button" data-stack="cvdpmma">+PMMA 스페이서</button>
+        <button class="btn small" type="button" data-stack="itocvd">ITO/CVD/페로브/TPBi</button>
+        <button class="btn small" type="button" data-stack="itopss">ITO/PSS/페로브/TPBi</button>
+        <button class="btn small" type="button" data-stack="bare">유리/페로브</button>
+      </div>
+      <h3>하부층 (기판 위 → 페로브스카이트 아래)</h3>
+      <div class="stack" id="underList"></div>
+      <div class="btnrow"><button class="btn small" type="button" id="addUnder">하부층 추가</button></div>
+      <h3>커버층 (페로브스카이트 위 → 맨 위)</h3>
+      <div class="stack" id="coverList"></div>
+      <div class="btnrow"><button class="btn small" type="button" id="addCover">커버층 추가</button></div>
+      <p class="hint">n, k는 재료와 파장에서 자동으로 채워집니다(555·790 nm 값 사이를 선형 보간). 칸을 고치면 그 값을 쓰고, "자동"을 누르면 되돌립니다. 흡수는 k가 있는 층에서만 생기고, 페로브스카이트·기판·맨 위 매질의 k는 넣지 않습니다.</p>
+      <div id="stackPic"></div>
+    </section>
+
+    <section class="card">
+      <header><h2>이득과 기타 손실</h2></header>
+      <div class="f">
+        <label for="alphaWg">도파 손실 α<sub>wg</sub></label>
+        <div class="inp"><input type="number" id="alphaWg" step="5" min="0" max="100000"><span class="u">cm⁻¹</span></div>
+        <p class="hint">산란 등 흡수층과 무관한 손실입니다. "ASE에 필요한 재료 이득"에만 더합니다.</p>
+      </div>
+      <div class="f">
+        <label for="alphaMat">재료 내부 손실</label>
+        <div class="inp"><input type="number" id="alphaMat" step="5" min="0" max="100000"><span class="u">cm⁻¹</span></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <header><h2>캐리어 모델 (문턱 배수)</h2></header>
+      <p class="hint">"문턱 배수"와 "선배 시료"의 배수 계산에 쓰입니다. 기본값은 보고서에 쓴 값이고, 대부분 가정값입니다.</p>
+      <div class="f">
+        <label for="pump">펌프 방향</label>
+        <div class="inp"><select id="pump"><option value="top">위 (공기 쪽)</option><option value="bottom">기판 쪽</option></select></div>
+      </div>
+      <div class="sec-g">
+        <div class="f2"><label for="cS0cvd">계면 소멸 S₀, CVD (cm/s)</label><input type="text" id="cS0cvd" inputmode="decimal"></div>
+        <div class="f2"><label for="cS0pss">계면 소멸 S₀, PSS (cm/s)</label><input type="text" id="cS0pss" inputmode="decimal"></div>
+        <div class="f2"><label for="cLq">작용 거리 λ_q (nm)</label><input type="number" id="cLq" step="0.1" min="0.05"></div>
+        <div class="f2"><label for="cD">확산계수 D (cm²/s)</label><input type="number" id="cD" step="0.05" min="0.001"></div>
+        <div class="f2"><label for="cK1">k₁ (s⁻¹)</label><input type="text" id="cK1" inputmode="decimal"></div>
+        <div class="f2"><label for="cK2">k₂ (cm³/s)</label><input type="text" id="cK2" inputmode="decimal"></div>
+        <div class="f2"><label for="cK3">k₃ (cm⁶/s)</label><input type="text" id="cK3" inputmode="decimal"></div>
+        <div class="f2"><label for="cNtr">투명 밀도 N_tr (cm⁻³)</label><input type="text" id="cNtr" inputmode="decimal"></div>
+        <div class="f2"><label for="cA0">기본 손실 α₀ (cm⁻¹)</label><input type="number" id="cA0" step="5" min="0"></div>
+        <div class="f2"><label for="cTw">유지 시간 τ_w (ps)</label><input type="number" id="cTw" step="1" min="0.5"></div>
+        <div class="f2"><label for="cAp">펌프 흡수계수 α_p (cm⁻¹)</label><input type="text" id="cAp" inputmode="decimal"></div>
+        <div class="f2"><label for="cLp">펌프 파장 (nm)</label><input type="number" id="cLp" step="1" min="200"></div>
+        <div class="f2"><label for="cRt">반사율, 위 펌프</label><input type="number" id="cRt" step="0.01" min="0" max="0.99"></div>
+        <div class="f2"><label for="cRb">반사율, 기판 쪽 펌프</label><input type="number" id="cRb" step="0.01" min="0" max="0.99"></div>
+        <div class="f2"><label for="cTu">하부층 펌프 투과율</label><input type="number" id="cTu" step="0.01" min="0.01" max="1"></div>
+        <div class="f2"><label for="cFref">기준 시료 문턱 (µJ/cm²)</label><input type="number" id="cFref" step="1" min="0.1"></div>
+      </div>
+      <p class="hint">계면 소멸 S는 페로브스카이트 바로 아래에서부터 PMMA·PS·SiO₂ 층(스페이서)을 지나 처음 만나는 CVD PEDOT 또는 PEDOT:PSS 층에 대해 S = S₀·exp(−s/λ_q)로 계산합니다(s는 그 사이 스페이서 두께의 합). 다른 층을 먼저 만나면 S = 0입니다. S₀ = 10⁷ cm/s는 사실상 "계면에 닿으면 모두 사라짐"입니다. 미분 이득 σ는 유리/페로브스카이트(같은 두께, 같은 펌프 방향)의 문턱이 "기준 시료 문턱"이 되도록 자동으로 맞춥니다.</p>
+    </section>
+
+    <section class="card">
+      <header><h2>설정 보관</h2></header>
+      <div class="btnrow">
+        <button class="btn small" type="button" id="copyCfg">설정 복사</button>
+        <button class="btn small" type="button" id="pasteCfg">설정 붙여넣기</button>
+        <button class="btn small" type="button" id="resetCfg">기본값으로</button>
+      </div>
+      <div class="stack" id="pasteBox" hidden>
+        <label for="cfgText" class="hint">복사해 둔 설정(JSON)을 붙여 넣고 적용을 누르세요.</label>
+        <textarea id="cfgText" spellcheck="false"></textarea>
+        <div class="btnrow"><button class="btn small" type="button" id="applyCfg">적용</button><span class="hint" id="cfgMsg"></span></div>
+      </div>
+      <p class="hint">입력값은 이 브라우저에 자동으로 저장됩니다. 인터넷 연결이나 로그인 없이 파일만 열어도 동작합니다.</p>
+    </section>
+  </aside>
+
+  <div class="results" id="results">
+    <div class="tabs" id="tabsBar">
+      <nav class="tablist" id="tabs" role="tablist" aria-label="결과 보기">
+        <button type="button" role="tab" data-go="loss">흡수 손실</button>
+        <button type="button" role="tab" data-go="sweep">스윕·지도</button>
+        <button type="button" role="tab" data-go="thr">문턱 배수</button>
+        <button type="button" role="tab" data-go="senior">선배 시료</button>
+        <button type="button" role="tab" data-go="spec">퍼듀 사양</button>
+        <button type="button" role="tab" data-go="kest">k 추정</button>
+        <button type="button" role="tab" data-go="summary">결과 요약</button>
+        <button type="button" role="tab" data-go="docs">설명</button>
+      </nav>
+      <button type="button" class="tabhelp" id="tabHelp">이 탭 설명</button>
+    </div>
+
+    <!-- ===================== 흡수 손실 ===================== -->
+    <section class="stack" data-tab="loss">
+      <div class="stack" id="msgs"></div>
+      <div class="tiles" id="tiles"></div>
+    </section>
+    <section class="card" data-tab="loss">
+      <header><h2>층별 구속 계수와 손실</h2><p class="sub">Γ_j = ∂n″/∂k_j (층 j의 재료 흡수 1 cm⁻¹이 모드 손실 몇 cm⁻¹이 되는지). 층별 α는 Γ_j·4πk_j/λ로 어림한 값이고, 합계 α_abs는 복소 유효 굴절률에서 근사 없이 구한 값입니다.</p></header>
+      <div class="tw" id="layerTable"></div>
+    </section>
+    <section class="card" data-tab="loss">
+      <header><h2>깊이 방향 모드 세기 (TE0)</h2><p class="sub">회색 띠는 페로브스카이트가 아닌 층입니다. 꼬리가 흡수층에 걸린 만큼 손실이 생깁니다. 가로축 0은 기판 경계입니다.</p></header>
+      <div id="profChart"></div>
+    </section>
+
+    <!-- ===================== 스윕·지도 ===================== -->
+    <section class="card" data-tab="sweep">
+      <header><h2>변수 하나 스윕</h2><p class="sub">층 두께나 k를 바꿔 가며 TE0의 Δg(흡수 때문에 더 필요한 재료 이득)를 계산합니다.</p></header>
+      <div class="sweepctl">
+        <div class="f2"><label for="swVar">바꿀 변수</label><select id="swVar"></select></div>
+        <div class="f2"><label for="swFrom">시작</label><input type="number" id="swFrom" step="any"></div>
+        <div class="f2"><label for="swTo">끝</label><input type="number" id="swTo" step="any"></div>
+        <div class="f2"><label for="swN">점 개수</label><input type="number" id="swN" step="1" min="3" max="301" value="41"></div>
+      </div>
+      <div class="chk"><input type="checkbox" id="swLit" checked><label for="swLit">첫 CVD PEDOT 층의 k를 문헌 범위(0.05, 0.1, 0.15, 0.2, 0.3)로 바꾼 곡선 다섯 개로 그리기 (두께를 바꿀 때)</label></div>
+      <div class="btnrow"><button class="btn primary" type="button" id="swRun">스윕 실행</button><span class="hint" id="swMsg"></span></div>
+      <div id="swChart"></div>
+    </section>
+    <section class="card" data-tab="sweep">
+      <header><h2>2차원 지도: 두께 × k</h2><p class="sub">Δg를 색으로 그립니다(로그 눈금). 점을 누르면 그 조건을 입력에 넣을 수 있습니다.</p></header>
+      <div class="sweepctl">
+        <div class="f2"><label for="mpX">가로: 두께</label><select id="mpX"></select></div>
+        <div class="f2"><label for="mpX0">시작 (nm)</label><input type="number" id="mpX0" step="any"></div>
+        <div class="f2"><label for="mpX1">끝 (nm)</label><input type="number" id="mpX1" step="any"></div>
+        <div class="f2"><label for="mpNx">가로 점 수</label><input type="number" id="mpNx" step="1" min="3" max="81" value="31"></div>
+        <div class="f2"><label for="mpY">세로: k를 바꿀 층</label><select id="mpY"></select></div>
+        <div class="f2"><label for="mpY0">k 시작</label><input type="number" id="mpY0" step="any" value="0.01"></div>
+        <div class="f2"><label for="mpY1">k 끝</label><input type="number" id="mpY1" step="any" value="0.4"></div>
+        <div class="f2"><label for="mpNy">세로 점 수</label><input type="number" id="mpNy" step="1" min="3" max="81" value="25"></div>
+      </div>
+      <div class="btnrow"><button class="btn primary" type="button" id="mpRun">지도 계산</button><span class="hint" id="mpMsg"></span></div>
+      <div id="mpMap"></div>
+      <div class="btnrow" id="mpPick"></div>
+    </section>
+
+    <!-- ===================== 문턱 배수 ===================== -->
+    <section class="card" data-tab="thr">
+      <header><h2>문턱 배수: 흡수와 quenching</h2><p class="sub">지금 층 구조의 ASE 문턱이 유리/페로브스카이트(같은 두께, 같은 펌프 방향)의 몇 배인지, 흡수만·quenching만·둘 다로 나눠 계산합니다. 수 초가 걸립니다.</p></header>
+      <div class="btnrow"><button class="btn primary" type="button" id="thRun">문턱 계산</button><span class="hint" id="thMsg"></span></div>
+      <div class="tiles" id="thTiles"></div>
+      <div id="thNote" class="prose"></div>
+    </section>
+    <section class="card" data-tab="thr">
+      <header><h2>흡수 손실에 따른 문턱 배수</h2><p class="sub">지금 두께와 캐리어 매개변수에서, 흡수 손실 α_abs만 바꿨을 때의 문턱 배수(quenching 없음)입니다. 세로선은 지금 구조의 α_abs입니다. 이득을 유지할 수 있는 상한 근처에서 배수가 급격히 커집니다.</p></header>
+      <div id="thCurve"></div>
+    </section>
+    <section class="card" data-tab="thr">
+      <header><h2>스페이서 두께 스윕</h2><p class="sub">하부층에 PMMA(또는 PS, SiO₂) 스페이서가 있으면, 그 두께를 0–100 nm로 바꾸며 흡수만·quenching만·둘 다의 문턱 배수를 그립니다. 수 nm에서 한 번 떨어지는 계단은 quenching, 수십 nm에 걸친 감소는 흡수입니다.</p></header>
+      <div class="btnrow"><button class="btn primary" type="button" id="spRun">스페이서 스윕</button><span class="hint" id="spMsg"></span></div>
+      <div id="spChart"></div>
+    </section>
+
+    <!-- ===================== 선배 시료 ===================== -->
+    <section class="card" data-tab="senior">
+      <header><h2>선배 시료 재현</h2><p class="sub">이현지 선배 시료(2025.06, 2025.10, 2026.03)의 층 구조를 그대로 넣어 TE0의 Δg를 구하고, 같은 회차 안의 실측 문턱 배수와 비교합니다. 원 데이터가 없어 두께와 광학 상수 일부는 가정값입니다.</p></header>
+      <div class="sweepctl">
+        <div class="f2"><label for="srkC555">CVD PEDOT k (555 nm)</label><input type="number" id="srkC555" step="0.01" min="0"></div>
+        <div class="f2"><label for="srkC790">CVD PEDOT k (790 nm)</label><input type="number" id="srkC790" step="0.01" min="0"></div>
+        <div class="f2"><label for="srkP555">PEDOT:PSS k (555 nm)</label><input type="number" id="srkP555" step="0.005" min="0"></div>
+        <div class="f2"><label for="srkP790">PEDOT:PSS k (790 nm)</label><input type="number" id="srkP790" step="0.005" min="0"></div>
+        <div class="f2"><label for="srkI555">ITO k (555 nm)</label><input type="number" id="srkI555" step="0.001" min="0"></div>
+        <div class="f2"><label for="srtFA">FAPbBr₃ 두께 (nm)</label><input type="number" id="srtFA" step="10" min="50"></div>
+        <div class="f2"><label for="srtMA">MAPbI₃ 두께 (nm)</label><input type="number" id="srtMA" step="10" min="50"></div>
+        <div class="f2"><label for="srtT">TPBi 두께 (nm)</label><input type="number" id="srtT" step="5" min="5"></div>
+      </div>
+      <div class="btnrow"><button class="btn primary" type="button" id="srRun">다시 계산</button><button class="btn small" type="button" id="srReset">가정값으로</button><button class="btn" type="button" id="srCar">캐리어 모델 배수도 계산</button><span class="hint" id="srMsg"></span></div>
+      <p class="hint">고정 가정: 유리 n 1.52 · FAPbBr₃ n 2.25 (555 nm) · MAPbI₃ n 2.5 (790 nm) · ITO 150 nm n 1.95 (790 nm: 1.75, k 0.012) · 스퍼터 ITO는 같은 n에 k 0.025 (790 nm: 0.035) · PEDOT:PSS n 1.45 (790 nm 1.40) · CVD PEDOT n 1.45 (790 nm: 1.30) · TPBi n 1.75 · Ag 100 nm 0.13 + 3.4i (790 nm: 0.15 + 5.3i) · 위는 공기. 2025.06의 CVD·PSS 두께는 기록이 없어 50·40 nm, 2026.03 CVD는 62 nm로 두었습니다.</p>
+      <h3>1. 시료별 계산 (TE0)</h3>
+      <div class="tw" id="srTab1"></div>
+      <h3>2. PSS를 CVD로 바꾼 쌍</h3>
+      <p class="hint">"Δg 비"는 CVD와 PSS 시료의 Δg 비입니다. "캐리어 모델 배수"는 위의 캐리어 모델(왼쪽 패널의 매개변수, 흡수만)로 구한 문턱 배수입니다. 문헌에서 읽은 FeCl₃ PEDOT의 k는 555 nm에서 약 0.11–0.18, 790 nm에서 약 0.4–0.5입니다.</p>
+      <div class="tw" id="srTab2"></div>
+      <h3>3. 층 하나만 바꾼 쌍</h3>
+      <p class="hint">계산된 변화가 실측과 크게 다르면 광학 밖의 원인(증착 손상, 측정 지점, 계면)을 의심합니다.</p>
+      <div class="tw" id="srTab3"></div>
+    </section>
+
+    <!-- ===================== 퍼듀 사양 ===================== -->
+    <section class="card" data-tab="spec">
+      <header><h2>퍼듀 PEDOT 요청 사양: 두께별 허용 k</h2><p class="sub">소자 구조 ITO / PEDOT / 페로브스카이트 / TPBi / Ag에서, PEDOT층이 만드는 흡수 손실(그 층의 k를 0으로 둔 경우와의 차이)이 기준 PEDOT:PSS와 같아지는 최대 k를 CVD 두께마다 이분법으로 찾습니다.</p></header>
+      <div class="sweepctl">
+        <div class="f2"><label for="spLam">파장 (nm)</label><input type="number" id="spLam" step="1" value="555"></div>
+        <div class="f2"><label for="spTP">페로브스카이트 두께 (nm)</label><input type="number" id="spTP" step="10" value="250"></div>
+        <div class="f2"><label for="spNP">페로브스카이트 n</label><input type="number" id="spNP" step="0.01" value="2.25"></div>
+        <div class="f2"><label for="spTT">TPBi 두께 (nm)</label><input type="number" id="spTT" step="5" value="50"></div>
+        <div class="f2"><label for="spAg">Ag 전극</label><select id="spAg"><option value="1">있음 (100 nm)</option><option value="0">없음</option></select></div>
+        <div class="f2"><label for="spRefT">기준 PSS 두께 (nm)</label><input type="number" id="spRefT" step="1" value="34"></div>
+        <div class="f2"><label for="spRefK">기준 PSS k</label><input type="number" id="spRefK" step="0.005" value="0.02"></div>
+        <div class="f2"><label for="spLitK">비교할 CVD k (문헌)</label><input type="number" id="spLitK" step="0.01" value="0.15"></div>
+      </div>
+      <div class="btnrow"><button class="btn primary" type="button" id="spcRun">사양 계산</button><span class="hint" id="spcMsg"></span></div>
+      <div id="spcChart"></div>
+      <div class="tw" id="spcTable"></div>
+    </section>
+
+    <!-- ===================== k 추정 ===================== -->
+    <section class="card" data-tab="kest">
+      <header><h2>투과·반사 측정으로 PEDOT k 구하기</h2><p class="sub">유리 위 PEDOT 박막의 UV-vis 투과율 T와 반사율 R, 막 두께 d에서 α ≈ (1/d)·ln[(1 − R)·T<sub>기준</sub> / T], k = αλ/4π로 구합니다.</p></header>
+      <p class="hint">T<sub>기준</sub>은 맨 유리의 투과율입니다. 기준선을 맨 유리로 잡았으면 100을 넣습니다. 박막 안의 간섭은 무시하므로 d가 수십 nm이고 R이 작을 때 잘 맞습니다.</p>
+      <div class="sweepctl">
+        <div class="f2"><label for="kuLam">파장 (nm)</label><input type="number" id="kuLam" step="1" value="555"></div>
+        <div class="f2"><label for="kuD">막 두께 d (nm)</label><input type="number" id="kuD" step="1" value="45"></div>
+        <div class="f2"><label for="kuT">투과율 T (%)</label><input type="number" id="kuT" step="0.1" value="85"></div>
+        <div class="f2"><label for="kuR">반사율 R (%)</label><input type="number" id="kuR" step="0.1" value="5"></div>
+        <div class="f2"><label for="kuRef">기준 투과율 T<sub>기준</sub> (%)</label><input type="number" id="kuRef" step="0.1" value="100"></div>
+        <div class="f2"><label for="kuLayer">넣을 층</label><select id="kuLayer"></select></div>
+      </div>
+      <div class="btnrow"><button class="btn primary" type="button" id="kuRun">k 계산</button><button class="btn" type="button" id="kuApply" hidden>이 k를 층에 넣기</button><span class="hint" id="kuMsg"></span></div>
+    </section>
+
+    <!-- ===================== 결과 요약 ===================== -->
+    <section class="card" data-tab="summary" id="summaryCard"><header><h2>결과 요약</h2><p class="sub">2026.12.20까지 돌린 계산의 결론입니다. 몬테카를로처럼 오래 걸리는 계산은 이 페이지에서 다시 돌리지 않고 결과만 옮겼습니다. 대부분의 입력이 가정값이므로 숫자보다 방향과 크기 순서를 읽어야 합니다.</p></header>
+<div class="guide">
+  <h3>한눈에 보는 결론</h3>
+  <ol>
+    <li><strong>PEDOT:PSS → CVD PEDOT으로 바꿨을 때의 문턱 상승(4.5배, 4.5배, MAPbI₃ 3.8배)은 CVD PEDOT의 광 흡수로 설명됩니다.</strong> 흡수만 계산해도 CVD 쪽에서 더 필요한 이득이 PSS의 5–9배입니다. 문헌 k(555 nm에서 0.11–0.18)를 넣으면 페로브스카이트 250 nm(위 펌프)에서 5.3–9.5배, 300 nm(기판 쪽 펌프)에서 3.8–5.8배로 실측 근처가 나옵니다.</li>
+    <li><strong>계면 quenching은 주원인이 아닙니다.</strong> quenching만으로는(계면 소멸 최대) 위 펌프 1.06배, 기판 쪽 펌프 1.8배에 그칩니다.</li>
+    <li><strong>CVD 시료는 흡수 손실의 절대 크기가 큽니다.</strong> 페로브스카이트 150 nm면 더 필요한 이득이 2000–3000 cm⁻¹로, 막이 낼 수 있는 이득(수백 cm⁻¹)을 넘습니다. 그런데도 ASE가 났으므로 선배 막은 더 두꺼웠을 가능성이 크고, 계산상 약 250 nm일 때 실측과 가장 잘 맞습니다.</li>
+    <li><strong>광학으로 설명되지 않는 결과가 있습니다.</strong> CVD 위에 TPBi를 올리자 문턱이 오른 것(계산은 오히려 내려감)과 PSS 위 Ag의 5.5배 상승은 흡수로 나오지 않습니다. 증착 손상이나 측정 지점 차이를 먼저 의심합니다.</li>
+    <li><strong>2026.03의 40배는 판정 보류.</strong> 이득 상한 근처면 흡수만으로도 나올 수 있지만, 그 조건을 만족하는 경우가 몬테카를로에서 6%뿐입니다.</li>
+    <li><strong>퍼듀에 요청할 사양:</strong> PSS 수준의 흡수가 되려면 CVD 10 nm에서 k ≤ 0.04, 5 nm에서 k ≤ 0.07입니다. 문헌 k 0.15 그대로면 PSS의 1.7–9.5배 손실입니다.</li>
+    <li><strong>흡수와 quenching을 실험으로 가르는 방법:</strong> PMMA 스페이서를 넣으면 quenching은 수 nm에서, 흡수는 수십 nm에 걸쳐 사라집니다. 펌프를 기판 쪽으로 바꾸면 quenching 몫만 크게(2.4배) 늡니다.</li>
+  </ol>
+
+  <h3>PSS를 CVD로 바꾼 쌍 (흡수 계산, 페로브스카이트 150 nm)</h3>
+  <div class="tw"><table class="data">
+    <thead><tr><th>비교</th><th>실측 문턱 배수</th><th>Δg 비 (CVD/PSS)</th></tr></thead>
+    <tbody>
+      <tr><td>2025.06 (TPBi 있음)</td><td>4.5배</td><td>5.4배</td></tr>
+      <tr><td>2025.10 (TPBi 있음)</td><td>4.5배</td><td>5.1배</td></tr>
+      <tr><td>2025.10 MAPbI₃</td><td>3.8배</td><td>6.9배</td></tr>
+      <tr><td>2026.03 (유리 위)</td><td>약 40배</td><td>8.9배</td></tr>
+    </tbody>
+  </table></div>
+  <p class="hint">문턱이 Δg에 비례하지 않는다는 점에 주의합니다(캐리어 모델에서 150 nm 막은 흡수 손실 100 cm⁻¹에서 2.4배, 200 cm⁻¹에서 4.1배, 약 450 cm⁻¹ 넘으면 ASE 없음).</p>
+
+  <h3>실측 4.5배를 흡수만으로 만드는 CVD k (캐리어 모델)</h3>
+  <div class="tw"><table class="data">
+    <thead><tr><th>페로브스카이트 두께</th><th>위 펌프</th><th>기판 쪽 펌프</th><th>기판 쪽 + quenching 최대</th></tr></thead>
+    <tbody>
+      <tr><td>150 nm</td><td>0.017</td><td>0.013</td><td>0.008</td></tr>
+      <tr><td>300 nm</td><td>0.36</td><td>0.14</td><td>0.10</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>몬테카를로 (3000회): 시료 쌍별 재현 비율</h3>
+  <p>모르는 값(페로브스카이트 두께 100–400 nm, CVD k 0.08–0.20, PSS·ITO k, 기록 없는 층 두께, 재결합 계수 등)을 범위에서 뽑아 반복했습니다. 예측 배수가 실측 R의 R^0.5–R^1.5 안이면 "맞음"입니다. 비율은 "이 범위를 믿을 때 결론이 얼마나 자주 나오는가"이지 참일 확률이 아닙니다.</p>
+  <div class="tw"><table class="data">
+    <thead><tr><th>쌍</th><th>실측</th><th>위 펌프 (맞음 / 모자람 / 과함, %)</th><th>기판 쪽 펌프</th></tr></thead>
+    <tbody>
+      <tr><td>2025.06 유리 → PSS</td><td>1.7배</td><td>19 / 32 / 50</td><td>30 / 12 / 58</td></tr>
+      <tr><td>2025.06 PSS → CVD (TPBi 있음)</td><td>4.5배</td><td>25 / 27 / 48</td><td>27 / 19 / 54</td></tr>
+      <tr><td>2025.06 CVD → CVD + TPBi</td><td>2.4배</td><td>0 / 51 / 49</td><td>0 / 47 / 53</td></tr>
+      <tr><td>2025.10 PSS → CVD</td><td>4.5배</td><td>25 / 27 / 47</td><td>27 / 20 / 53</td></tr>
+      <tr><td>2025.10 PSS → PSS + Ag</td><td>5.5배</td><td>0 / 69 / 31</td><td>0 / 64 / 35</td></tr>
+      <tr><td>2025.10 CVD → CVD + Ag</td><td>≥ 80배</td><td>49 맞음 / 51</td><td>53 맞음 / 47</td></tr>
+      <tr><td>2025.10 ITO → 스퍼터 ITO</td><td>1.5배</td><td>4 / 48 / 48</td><td>11 / 36 / 53</td></tr>
+      <tr><td>2026.03 PSS → CVD</td><td>약 40배</td><td>6 / 48 / 46</td><td>7 / 42 / 52</td></tr>
+      <tr><td>2025.10 MAPbI₃ PSS → CVD</td><td>3.8배</td><td>23 / 21 / 57</td><td>21 / 14 / 64</td></tr>
+    </tbody>
+  </table></div>
+  <p>두께를 250 nm로 두면 4.5배 두 건이 모두 맞고 CVD 시료에서 ASE가 나는 추출이 76%(기판 쪽 펌프 78%)이고, 150 nm면 15%(1%)뿐입니다.</p>
+
+  <h3>흡수와 quenching이 조건에 반응하는 방식</h3>
+  <div class="tw"><table class="data">
+    <thead><tr><th>조건</th><th>흡수</th><th>quenching</th></tr></thead>
+    <tbody>
+      <tr><td>PMMA 스페이서</td><td>20 nm에서 절반, 100 nm에서 거의 사라짐</td><td>2–5 nm에서 사라짐(λ_q 0.3–1 nm), λ_q 3 nm면 15–20 nm</td></tr>
+      <tr><td>펌프 위 → 기판 쪽</td><td>4.4 → 5.0배 (+12%)</td><td>1.8 → 4.4배 (2.4배)</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>퍼듀 요청 사양 (ITO/CVD/FAPbBr₃/TPBi/Ag, 555 nm, PSS 34 nm·k 0.02 기준)</h3>
+  <div class="tw"><table class="data">
+    <thead><tr><th>CVD 두께</th><th>허용 k (페로브 150–300 nm, TPBi 30–50 nm 범위)</th><th>문헌 k 0.15일 때 PSS 대비</th></tr></thead>
+    <tbody>
+      <tr><td>5 nm</td><td>0.067–0.088</td><td>1.7–2.2배</td></tr>
+      <tr><td>10 nm</td><td>0.039–0.048</td><td>3.1–3.9배</td></tr>
+      <tr><td>20 nm</td><td>0.025–0.028</td><td>5.4–6.0배</td></tr>
+      <tr><td>30 nm</td><td>0.021</td><td>7.0–7.1배</td></tr>
+      <tr><td>50 nm</td><td>0.017–0.018</td><td>8.0–8.8배</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>아직 모르는 것과 다음 실험</h3>
+  <ul>
+    <li>새 시료의 페로브스카이트 두께 측정(단면 SEM, 단차): 몬테카를로의 가장 큰 불확실성을 없앱니다.</li>
+    <li>PEDOT·PSS 단독 막의 UV-vis 또는 엘립소메트리(355·555·790 nm): k를 가정 없이 넣습니다("k 추정" 탭).</li>
+    <li>유리/CVD/PMMA(0–100 nm)/페로브스카이트 시리즈와 양방향 펌프·TRPL: 흡수와 quenching을 분리합니다.</li>
+    <li>TPBi·Ag 증착 전후 같은 지점 측정: 광학으로 설명되지 않는 상승이 증착 손상인지 확인합니다.</li>
+  </ul>
+</div>
+</section>
+
+    <!-- ===================== 설명 ===================== -->
+    <section class="card" data-tab="docs" id="docsCard"><header><h2>설명</h2></header>
+<div class="guide" id="d-top">
+  <p>이 시뮬레이터가 무엇을 계산하는지, 흡수와 quenching이 어떻게 다르고 어떻게 계산에 들어갔는지, 교수님의 "페로브스카이트 DFB 레이저 시뮬레이터"에서 무엇을 가져와 무엇을 바꿨는지 정리했습니다. 물리학과 4학년 수준(전자기학, 광학, 고체물리 기초)을 가정했습니다. 예시 숫자는 555 nm, 유리(n 1.52) / CVD PEDOT 45 nm(n 1.45, k 0.15) / FAPbBr₃ 150 nm(n 2.25) / 공기 구조의 TE0 모드입니다.</p>
+  <nav class="gtoc" aria-label="설명 목차">
+    <button type="button" data-jump="d-diff">1. 두 손실</button>
+    <button type="button" data-jump="d-abs">2. 흡수</button>
+    <button type="button" data-jump="d-q">3. quenching</button>
+    <button type="button" data-jump="d-cmp">4. 구분 방법</button>
+    <button type="button" data-jump="d-sim">5. 시뮬레이션 방식</button>
+    <button type="button" data-jump="d-prof">6. 교수님 시뮬레이터와의 관계</button>
+    <button type="button" data-jump="d-check">7. 검증과 한계</button>
+    <button type="button" data-jump="d-use">8. 탭별 사용법</button>
+  </nav>
+
+  <h3 id="d-diff">1. 이득층 옆의 PEDOT이 만드는 두 손실</h3>
+  <p>PEDOT처럼 전도성이 좋은 층을 페로브스카이트 바로 옆에 두면 ASE 문턱이 오릅니다. 원인은 성격이 다른 두 가지입니다.</p>
+  <ul>
+    <li><strong>흡수(기생 흡수).</strong> 광학 현상입니다. 도파 모드의 전기장 꼬리(소멸파)가 PEDOT에 걸려, 빛이 진행하면서 흡수됩니다. 모드 손실이 커져 <strong>필요한 이득</strong>이 오릅니다.</li>
+    <li><strong>quenching(소광).</strong> 전자적 현상입니다. 들뜬 캐리어·엑시톤이 PEDOT 계면에서 전하 이동이나 에너지 전달로 빛을 내지 못하고 사라집니다. 막이 <strong>낼 수 있는 이득</strong>이 줄어듭니다.</li>
+  </ul>
+  <p>ASE는 모드가 얻는 이득이 모드가 잃는 손실보다 커야 자랍니다. 두 손실은 이 부등식의 서로 다른 쪽에 들어갑니다.</p>
+  <div class="eq"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><munder><munder><mrow><msub><mi mathvariant="normal">Γ</mi><mi>P</mi></msub><mtext> </mtext><mi>g</mi><mo stretchy="false">(</mo><mi>n</mi><mo stretchy="false">)</mo></mrow><mo stretchy="true">⏟</mo></munder><mrow><mtext>quenching이 </mtext><mi>n</mi><mtext>을 줄임</mtext></mrow></munder><mtext>  </mtext><mo>≥</mo><mtext>  </mtext><msub><mi>α</mi><mn>0</mn></msub><mo>+</mo><munder><munder><msub><mi>α</mi><mrow><mi mathvariant="normal">a</mi><mi mathvariant="normal">b</mi><mi mathvariant="normal">s</mi></mrow></msub><mo stretchy="true">⏟</mo></munder><mtext>흡수</mtext></munder></mrow><annotation encoding="application/x-tex">\underbrace{\Gamma_P\, g(n)}_{\text{quenching이 } n \text{을 줄임}} \;\geq\; \alpha_0 + \underbrace{\alpha_{\mathrm{abs}}}_{\text{흡수}}</annotation></semantics></math></span></div>
+  <p>Γ_P는 페로브스카이트의 구속 계수, g는 캐리어 밀도 n에 따른 재료 이득, α₀는 산란 등 나머지 손실입니다.</p>
+
+  <h3 id="d-abs">2. 흡수: 도파 모드의 기생 흡수</h3>
+  <p><strong>복소 굴절률.</strong> 흡수가 있는 매질의 굴절률을 복소수로 씁니다(시간 의존성 exp(−iωt)). 평면파의 세기는 지수적으로 줄어듭니다.</p>
+  <div class="eq"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mover accent="true"><mi>n</mi><mo>~</mo></mover><mo>=</mo><mi>n</mi><mo>+</mo><mi>i</mi><mi>k</mi><mo separator="true">,</mo><mspace width="2em"/><mi>ε</mi><mo>=</mo><msup><mover accent="true"><mi>n</mi><mo>~</mo></mover><mn>2</mn></msup><mo separator="true">,</mo><mspace width="2em"/><mi>I</mi><mo stretchy="false">(</mo><mi>z</mi><mo stretchy="false">)</mo><mo>=</mo><msub><mi>I</mi><mn>0</mn></msub><mtext> </mtext><msup><mi>e</mi><mrow><mo>−</mo><mi>α</mi><mi>z</mi></mrow></msup><mo separator="true">,</mo><mspace width="2em"/><mi>α</mi><mo>=</mo><mfrac><mrow><mn>4</mn><mi>π</mi><mi>k</mi></mrow><mi>λ</mi></mfrac></mrow><annotation encoding="application/x-tex">\tilde{n} = n + i k, \qquad \varepsilon = \tilde{n}^{2}, \qquad I(z) = I_0\, e^{-\alpha z}, \qquad \alpha = \frac{4\pi k}{\lambda}</annotation></semantics></math></span></div>
+  <p>CVD PEDOT의 k가 0.15이면 555 nm에서 α ≈ 3.4 × 10⁴ cm⁻¹입니다. 도파광은 막 면을 따라 수 mm를 가므로, 모드 세기의 일부만 PEDOT에 걸려도 손실이 쌓입니다.</p>
+  <p><strong>평판 도파로와 소멸파.</strong> 굴절률이 높은 페로브스카이트가 낮은 층 사이에 있으면 빛이 갇혀 진행합니다. TE 모드의 전기장은 E_y = 𝓔(x)·exp[i(βz − ωt)], β = k₀n_eff이고, 층 j 안에서 다음을 만족합니다.</p>
+  <div class="eq"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mfrac><mrow><msup><mi>d</mi><mn>2</mn></msup><mi mathvariant="script">E</mi></mrow><mrow><mi>d</mi><msup><mi>x</mi><mn>2</mn></msup></mrow></mfrac><mo>+</mo><mrow><mo fence="true">(</mo><msubsup><mi>k</mi><mn>0</mn><mn>2</mn></msubsup><msubsup><mi>n</mi><mi>j</mi><mn>2</mn></msubsup><mo>−</mo><msup><mi>β</mi><mn>2</mn></msup><mo fence="true">)</mo></mrow><mi mathvariant="script">E</mi><mo>=</mo><mn>0</mn><mo separator="true">,</mo><mspace width="2em"/><msub><mi>k</mi><mn>0</mn></msub><mo>=</mo><mfrac><mrow><mn>2</mn><mi>π</mi></mrow><mi>λ</mi></mfrac></mrow><annotation encoding="application/x-tex">\frac{d^{2}\mathcal{E}}{dx^{2}} + \left(k_0^{2} n_j^{2} - \beta^{2}\right)\mathcal{E} = 0, \qquad k_0 = \frac{2\pi}{\lambda}</annotation></semantics></math></span></div>
+  <p>주변 층에서는 n_eff가 n_j보다 커서 장이 지수적으로 줄어듭니다(소멸파 꼬리).</p>
+  <div class="eq"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mi mathvariant="script">E</mi><mo stretchy="false">(</mo><mi>x</mi><mo stretchy="false">)</mo><mo>∝</mo><msup><mi>e</mi><mrow><mo>−</mo><msub><mi>γ</mi><mi>j</mi></msub><mi mathvariant="normal">∣</mi><mi>x</mi><mi mathvariant="normal">∣</mi></mrow></msup><mo separator="true">,</mo><mspace width="2em"/><msub><mi>γ</mi><mi>j</mi></msub><mo>=</mo><msub><mi>k</mi><mn>0</mn></msub><msqrt><mrow><msubsup><mi>n</mi><mrow><mi mathvariant="normal">e</mi><mi mathvariant="normal">f</mi><mi mathvariant="normal">f</mi></mrow><mn>2</mn></msubsup><mo>−</mo><msubsup><mi>n</mi><mi>j</mi><mn>2</mn></msubsup></mrow></msqrt></mrow><annotation encoding="application/x-tex">\mathcal{E}(x) \propto e^{-\gamma_j |x|}, \qquad \gamma_j = k_0\sqrt{n_{\mathrm{eff}}^{2} - n_j^{2}}</annotation></semantics></math></span></div>
+  <p>예시 구조에서 n_eff ≈ 1.96이고, 세기가 1/e로 줄어드는 거리 1/(2γ)는 PEDOT 쪽 약 34 nm, PMMA 쪽 약 35 nm입니다. 이 수십 nm가 흡수의 "작동 거리"입니다.</p>
+  <p><strong>모드 손실.</strong> 흡수층이 있으면 해 β도 복소수가 되고, 모드 손실은 유효 굴절률의 허수부에서 나옵니다.</p>
+  <div class="eq"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mi>n</mi><mrow><mi mathvariant="normal">e</mi><mi mathvariant="normal">f</mi><mi mathvariant="normal">f</mi></mrow></msub><mo>=</mo><msup><mi>n</mi><mo mathvariant="normal" lspace="0em" rspace="0em">′</mo></msup><mo>+</mo><mi>i</mi><mtext> </mtext><msup><mi>n</mi><mrow><mo mathvariant="normal">′</mo><mo mathvariant="normal">′</mo></mrow></msup><mo separator="true">,</mo><mspace width="2em"/><msub><mi>α</mi><mrow><mi mathvariant="normal">a</mi><mi mathvariant="normal">b</mi><mi mathvariant="normal">s</mi></mrow></msub><mo>=</mo><mn>2</mn><msub><mi>k</mi><mn>0</mn></msub><msup><mi>n</mi><mrow><mo mathvariant="normal">′</mo><mo mathvariant="normal">′</mo></mrow></msup><mo>=</mo><mfrac><mrow><mn>4</mn><mi>π</mi><msup><mi>n</mi><mrow><mo mathvariant="normal">′</mo><mo mathvariant="normal">′</mo></mrow></msup></mrow><mi>λ</mi></mfrac></mrow><annotation encoding="application/x-tex">n_{\mathrm{eff}} = n&#x27; + i\,n&#x27;&#x27;, \qquad \alpha_{\mathrm{abs}} = 2k_0 n&#x27;&#x27; = \frac{4\pi n&#x27;&#x27;}{\lambda}</annotation></semantics></math></span></div>
+  <p><strong>구속 계수.</strong> 흡수가 약하면 1차 섭동으로 손실을 층별로 나눌 수 있습니다.</p>
+  <div class="eq"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mi>α</mi><mrow><mi mathvariant="normal">a</mi><mi mathvariant="normal">b</mi><mi mathvariant="normal">s</mi></mrow></msub><mo>≈</mo><munder><mo>∑</mo><mi>j</mi></munder><msub><mi mathvariant="normal">Γ</mi><mi>j</mi></msub><mtext> </mtext><mfrac><mrow><mn>4</mn><mi>π</mi><msub><mi>k</mi><mi>j</mi></msub></mrow><mi>λ</mi></mfrac><mo separator="true">,</mo><mspace width="2em"/><msub><mi mathvariant="normal">Γ</mi><mi>j</mi></msub><mo>=</mo><mfrac><msub><mi>n</mi><mi>j</mi></msub><msup><mi>n</mi><mo mathvariant="normal" lspace="0em" rspace="0em">′</mo></msup></mfrac><mtext> </mtext><mfrac><mrow><msub><mo>∫</mo><mi>j</mi></msub><mi mathvariant="normal">∣</mi><mi mathvariant="script">E</mi><msup><mi mathvariant="normal">∣</mi><mn>2</mn></msup><mtext> </mtext><mi>d</mi><mi>x</mi></mrow><mrow><mo>∫</mo><mi mathvariant="normal">∣</mi><mi mathvariant="script">E</mi><msup><mi mathvariant="normal">∣</mi><mn>2</mn></msup><mtext> </mtext><mi>d</mi><mi>x</mi></mrow></mfrac><mo>=</mo><mfrac><mrow><mi mathvariant="normal">∂</mi><msup><mi>n</mi><mrow><mo mathvariant="normal">′</mo><mo mathvariant="normal">′</mo></mrow></msup></mrow><mrow><mi mathvariant="normal">∂</mi><msub><mi>k</mi><mi>j</mi></msub></mrow></mfrac></mrow><annotation encoding="application/x-tex">\alpha_{\mathrm{abs}} \approx \sum_j \Gamma_j\, \frac{4\pi k_j}{\lambda}, \qquad \Gamma_j = \frac{n_j}{n&#x27;}\,\frac{\int_j |\mathcal{E}|^{2}\,dx}{\int |\mathcal{E}|^{2}\,dx} = \frac{\partial n&#x27;&#x27;}{\partial k_j}</annotation></semantics></math></span></div>
+  <p>예시 구조에서 Γ_PEDOT = 0.0555입니다. 모드의 약 5.6%만 PEDOT에 걸리지만 0.0555 × 3.4 × 10⁴ ≈ 1.9 × 10³ cm⁻¹의 손실이 됩니다.</p>
+  <p><strong>문턱에 미치는 영향.</strong> 모드 이득은 Γ_P·g이므로, 흡수 때문에 더 필요한 재료 이득은 다음과 같습니다.</p>
+  <div class="eq"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mi mathvariant="normal">Δ</mi><mi>g</mi><mo>=</mo><mfrac><msub><mi>α</mi><mrow><mi mathvariant="normal">a</mi><mi mathvariant="normal">b</mi><mi mathvariant="normal">s</mi></mrow></msub><msub><mi mathvariant="normal">Γ</mi><mi>P</mi></msub></mfrac></mrow><annotation encoding="application/x-tex">\Delta g = \frac{\alpha_{\mathrm{abs}}}{\Gamma_P}</annotation></semantics></math></span></div>
+  <p>예시 구조에서 Δg ≈ 2.0 × 10³ cm⁻¹입니다. 페로브스카이트 박막의 이득이 보통 수십–수백 cm⁻¹라는 점에서 매우 큰 값입니다.</p>
+  <p><strong>줄이는 방법.</strong> 얇은 PEDOT에서 손실은 두께에 거의 비례합니다(45 → 10 nm면 약 36%). PMMA 스페이서를 끼우면 계면의 세기가 지수적으로 줄고(아래 식, 20 nm에서 −44%, 100 nm에서 −95%), 페로브스카이트를 두껍게 하면 모드가 더 갇힙니다(150 → 300 nm면 약 21%로). k는 파장에 따라 달라서 FeCl₃ PEDOT은 790 nm에서 k ≈ 0.4–0.5로 더 불리합니다.</p>
+  <div class="eq"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mi>α</mi><mrow><mi mathvariant="normal">a</mi><mi mathvariant="normal">b</mi><mi mathvariant="normal">s</mi></mrow></msub><mo stretchy="false">(</mo><mi>s</mi><mo stretchy="false">)</mo><mo>≈</mo><msub><mi>α</mi><mrow><mi mathvariant="normal">a</mi><mi mathvariant="normal">b</mi><mi mathvariant="normal">s</mi></mrow></msub><mo stretchy="false">(</mo><mn>0</mn><mo stretchy="false">)</mo><mtext> </mtext><msup><mi>e</mi><mrow><mo>−</mo><mn>2</mn><msub><mi>γ</mi><mi>s</mi></msub><mi>s</mi></mrow></msup><mo separator="true">,</mo><mspace width="2em"/><mfrac><mn>1</mn><mrow><mn>2</mn><msub><mi>γ</mi><mi>s</mi></msub></mrow></mfrac><mo>≈</mo><mn>35</mn><mtext> </mtext><mrow><mi mathvariant="normal">n</mi><mi mathvariant="normal">m</mi></mrow><mtext> </mtext><mo stretchy="false">(</mo><mrow><mi mathvariant="normal">P</mi><mi mathvariant="normal">M</mi><mi mathvariant="normal">M</mi><mi mathvariant="normal">A</mi></mrow><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">\alpha_{\mathrm{abs}}(s) \approx \alpha_{\mathrm{abs}}(0)\, e^{-2\gamma_s s}, \qquad \frac{1}{2\gamma_s} \approx 35\ \mathrm{nm}\ (\mathrm{PMMA})</annotation></semantics></math></span></div>
+
+  <h3 id="d-q">3. quenching: 계면에서의 캐리어 소멸</h3>
+  <p><strong>메커니즘.</strong> (1) 전하 이동: PEDOT은 일함수 약 5.0–5.2 eV인 p형 도체이고, FAPbBr₃의 가전자대 꼭대기(약 5.6–5.9 eV)는 더 깊어서 정공이 PEDOT으로 넘어가기 쉽습니다. 정공을 잃은 전자는 발광 재결합을 못 합니다. 페로브스카이트에서 VPP-PEDOT으로의 정공 추출이 약 0.4 ps라는 보고(PCCP 2021), oCVD PEDOT 계면의 전하 이동이 PEDOT:PSS보다 강하다는 보고(Kim et al., Adv. Funct. Mater. 2022)가 있습니다. (2) 에너지 전달: 들뜬 상태의 에너지가 PEDOT의 흡수 전이로 넘어갑니다(Förster 등).</p>
+  <div class="eq"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mi>k</mi><mrow><mi mathvariant="normal">C</mi><mi mathvariant="normal">T</mi></mrow></msub><mo stretchy="false">(</mo><mi>d</mi><mo stretchy="false">)</mo><mo>∝</mo><msup><mi>e</mi><mrow><mo>−</mo><msub><mi>β</mi><mi>t</mi></msub><mi>d</mi></mrow></msup><mo separator="true">,</mo><mspace width="2em"/><msub><mi>k</mi><mrow><mi mathvariant="normal">F</mi><mi mathvariant="normal">R</mi><mi mathvariant="normal">E</mi><mi mathvariant="normal">T</mi></mrow></msub><mo stretchy="false">(</mo><mi>r</mi><mo stretchy="false">)</mo><mo>=</mo><mfrac><mn>1</mn><msub><mi>τ</mi><mn>0</mn></msub></mfrac><msup><mrow><mo fence="true">(</mo><mfrac><msub><mi>R</mi><mn>0</mn></msub><mi>r</mi></mfrac><mo fence="true">)</mo></mrow><mn>6</mn></msup></mrow><annotation encoding="application/x-tex">k_{\mathrm{CT}}(d) \propto e^{-\beta_t d}, \qquad k_{\mathrm{FRET}}(r) = \frac{1}{\tau_0}\left(\frac{R_0}{r}\right)^{6}</annotation></semantics></math></span></div>
+  <p>전하 이동은 터널링이라 절연층 두께에 대해 수 Å마다 e배씩 줄고, Förster 전달은 멱함수로 줄어 수 nm까지 미칩니다(평면 층이 받으면 d⁻⁴ 또는 d⁻³). 어느 쪽이든 흡수의 작동 거리(수십 nm)보다 훨씬 짧습니다.</p>
+  <p><strong>확산 방정식.</strong> z = 0을 PEDOT 쪽 계면, z = d를 공기 쪽으로 둡니다(d는 페로브스카이트 두께, t는 시간).</p>
+  <div class="eq"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mfrac><mrow><mi mathvariant="normal">∂</mi><mi>n</mi></mrow><mrow><mi mathvariant="normal">∂</mi><mi>t</mi></mrow></mfrac><mo>=</mo><mi>D</mi><mtext> </mtext><mfrac><mrow><msup><mi mathvariant="normal">∂</mi><mn>2</mn></msup><mi>n</mi></mrow><mrow><mi mathvariant="normal">∂</mi><msup><mi>z</mi><mn>2</mn></msup></mrow></mfrac><mo>+</mo><mi>G</mi><mo stretchy="false">(</mo><mi>z</mi><mo separator="true">,</mo><mi>t</mi><mo stretchy="false">)</mo><mo>−</mo><msub><mi>k</mi><mn>1</mn></msub><mi>n</mi><mo>−</mo><msub><mi>k</mi><mn>2</mn></msub><msup><mi>n</mi><mn>2</mn></msup><mo>−</mo><msub><mi>k</mi><mn>3</mn></msub><msup><mi>n</mi><mn>3</mn></msup></mrow><annotation encoding="application/x-tex">\frac{\partial n}{\partial t} = D\,\frac{\partial^{2} n}{\partial z^{2}} + G(z,t) - k_1 n - k_2 n^{2} - k_3 n^{3}</annotation></semantics></math></span></div>
+  <p>D는 확산계수, k₁은 트랩, k₂는 발광, k₃는 Auger 재결합 계수입니다. 펌프는 흡수계수 α_p로 들어오므로 위에서 펌프하면 캐리어가 공기 쪽, 기판 쪽에서 펌프하면 PEDOT 쪽에 몰립니다(355 nm에서 α_p ≈ 2 × 10⁵ cm⁻¹, 흡수 깊이 약 50 nm).</p>
+  <p><strong>경계 조건.</strong> quenching은 계면으로 흐르는 캐리어 선속이 계면 밀도에 비례한다는 Robin 경계 조건으로 들어갑니다. 비례 상수 S가 표면 재결합 속도입니다.</p>
+  <div class="eq"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mi>D</mi><msub><mrow><mfrac><mrow><mi mathvariant="normal">∂</mi><mi>n</mi></mrow><mrow><mi mathvariant="normal">∂</mi><mi>z</mi></mrow></mfrac><mo fence="true">∣</mo></mrow><mrow><mi>z</mi><mo>=</mo><mn>0</mn></mrow></msub><mo>=</mo><mi>S</mi><mtext> </mtext><mi>n</mi><mo stretchy="false">(</mo><mn>0</mn><mo stretchy="false">)</mo><mo separator="true">,</mo><mspace width="2em"/><msub><mrow><mfrac><mrow><mi mathvariant="normal">∂</mi><mi>n</mi></mrow><mrow><mi mathvariant="normal">∂</mi><mi>z</mi></mrow></mfrac><mo fence="true">∣</mo></mrow><mrow><mi>z</mi><mo>=</mo><mi>d</mi></mrow></msub><mo>=</mo><mn>0</mn><mo separator="true">,</mo><mspace width="2em"/><mi>S</mi><mo stretchy="false">(</mo><mi>s</mi><mo stretchy="false">)</mo><mo>=</mo><msub><mi>S</mi><mn>0</mn></msub><mtext> </mtext><msup><mi>e</mi><mrow><mo>−</mo><mi>s</mi><mi mathvariant="normal">/</mi><msub><mi>λ</mi><mi>q</mi></msub></mrow></msup></mrow><annotation encoding="application/x-tex">D \left.\frac{\partial n}{\partial z}\right|_{z=0} = S\, n(0), \qquad \left.\frac{\partial n}{\partial z}\right|_{z=d} = 0, \qquad S(s) = S_0\, e^{-s/\lambda_q}</annotation></semantics></math></span></div>
+  <p><strong>확산이 quenching을 제한합니다.</strong> 계면이 아무리 강해도 캐리어가 계면까지 와야 사라집니다. 확산 길이 L = √(Dt)는 D = 0.73 cm²/s에서 10 ps 동안 약 27 nm입니다. 한쪽 면이 완전히 흡수(S → ∞)하고 반대쪽이 반사하는 막의 가장 느린 확산 모드는 sin(πz/2d) 꼴이고 소멸 시간은 다음과 같습니다.</p>
+  <div class="eq"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mi>τ</mi><mrow><mi mathvariant="normal">d</mi><mi mathvariant="normal">i</mi><mi mathvariant="normal">f</mi><mi mathvariant="normal">f</mi></mrow></msub><mo>=</mo><mfrac><mrow><mn>4</mn><msup><mi>d</mi><mn>2</mn></msup></mrow><mrow><msup><mi>π</mi><mn>2</mn></msup><mi>D</mi></mrow></mfrac></mrow><annotation encoding="application/x-tex">\tau_{\mathrm{diff}} = \frac{4 d^{2}}{\pi^{2} D}</annotation></semantics></math></span></div>
+  <p>d = 150 nm면 약 125 ps로, ASE가 결정되는 시간(수십 ps)보다 깁니다. 그래서 위에서 펌프해 캐리어가 공기 쪽에서 태어나면 quenching은 문턱을 크게 바꾸지 못합니다. 기판 쪽에서 펌프하면 캐리어가 계면에서 태어나 훨씬 많이 잃습니다.</p>
+  <p><strong>이득으로의 연결.</strong> 모드 이득은 깊이별 캐리어 밀도를 모드 세기로 가중한 평균입니다. ASE 조건은 이 값이 α₀ + α_abs를 일정 시간 넘는 것입니다.</p>
+  <div class="eq"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mi>G</mi><mrow><mi mathvariant="normal">m</mi><mi mathvariant="normal">o</mi><mi mathvariant="normal">d</mi><mi mathvariant="normal">e</mi></mrow></msub><mo stretchy="false">(</mo><mi>t</mi><mo stretchy="false">)</mo><mo>=</mo><mi>σ</mi><mtext> </mtext><msub><mi mathvariant="normal">Γ</mi><mi>P</mi></msub><mtext> </mtext><mfrac><mrow><msubsup><mo>∫</mo><mn>0</mn><mi>d</mi></msubsup><mi mathvariant="normal">∣</mi><mi mathvariant="script">E</mi><mo stretchy="false">(</mo><mi>z</mi><mo stretchy="false">)</mo><msup><mi mathvariant="normal">∣</mi><mn>2</mn></msup><mrow><mo fence="true">[</mo><mi>n</mi><mo stretchy="false">(</mo><mi>z</mi><mo separator="true">,</mo><mi>t</mi><mo stretchy="false">)</mo><mo>−</mo><msub><mi>N</mi><mrow><mi mathvariant="normal">t</mi><mi mathvariant="normal">r</mi></mrow></msub><mo fence="true">]</mo></mrow><mi>d</mi><mi>z</mi></mrow><mrow><msubsup><mo>∫</mo><mn>0</mn><mi>d</mi></msubsup><mi mathvariant="normal">∣</mi><mi mathvariant="script">E</mi><mo stretchy="false">(</mo><mi>z</mi><mo stretchy="false">)</mo><msup><mi mathvariant="normal">∣</mi><mn>2</mn></msup><mtext> </mtext><mi>d</mi><mi>z</mi></mrow></mfrac></mrow><annotation encoding="application/x-tex">G_{\mathrm{mode}}(t) = \sigma\,\Gamma_P\,\frac{\int_0^{d} |\mathcal{E}(z)|^{2}\left[n(z,t) - N_{\mathrm{tr}}\right]dz}{\int_0^{d} |\mathcal{E}(z)|^{2}\,dz}</annotation></semantics></math></span></div>
+
+  <h3 id="d-cmp">4. 두 손실의 비교와 구분 방법</h3>
+  <div class="tw"><table class="data">
+    <thead><tr><th>항목</th><th>흡수</th><th>quenching</th></tr></thead>
+    <tbody>
+      <tr><td>잃는 것</td><td>이미 만들어진 광자</td><td>빛을 낼 캐리어·엑시톤</td></tr>
+      <tr><td>문턱 식에서의 자리</td><td>필요한 이득(α_abs)을 올림</td><td>낼 수 있는 이득(G_mode)을 줄임</td></tr>
+      <tr><td>결정하는 양</td><td>PEDOT의 k, 구속 계수 Γ_PEDOT</td><td>S, D, 캐리어 생성 위치</td></tr>
+      <tr><td>작동 거리</td><td>소멸파 세기의 감쇠 길이 약 35 nm</td><td>터널링 수 Å, Förster 수 nm</td></tr>
+      <tr><td>PMMA 스페이서</td><td>수십 nm에 걸쳐 천천히 감소(20 nm에서 절반)</td><td>수 nm에서 사라짐</td></tr>
+      <tr><td>펌프 방향</td><td>거의 무관</td><td>기판 쪽 펌프에서 훨씬 커짐</td></tr>
+      <tr><td>전파 손실 측정</td><td>커짐</td><td>거의 그대로</td></tr>
+      <tr><td>PL 수명·세기</td><td>거의 그대로</td><td>짧아지고 약해짐</td></tr>
+      <tr><td>파장 의존</td><td>PEDOT의 k(λ)를 따름</td><td>약함</td></tr>
+    </tbody>
+  </table></div>
+  <ol>
+    <li><strong>PMMA 두께 시리즈</strong>(0, 2, 5, 10, 20, 50, 100 nm): 수 nm에서 문턱이 한 번 떨어지는 계단은 quenching, 수십 nm에 걸친 지수적 감소는 흡수입니다. 유리/PMMA/페로브스카이트 대조군으로 막 형상 효과를 빼야 합니다.</li>
+    <li><strong>펌프 방향 바꾸기:</strong> 같은 시료를 위·기판 쪽에서 번갈아 펌프해 문턱 차이가 크면 quenching이 큽니다.</li>
+    <li><strong>전파 손실 측정</strong>(펌프 스트라이프를 가장자리에서 멀어지게 옮기기): 펌프되지 않은 영역의 손실 α를 직접 재므로 흡수에만 반응합니다.</li>
+    <li><strong>PL과 TRPL:</strong> quenching은 PL 세기와 수명을 줄이고, 기판 쪽 여기에서 더 크게 줄입니다.</li>
+  </ol>
+
+  <h3 id="d-sim">5. 시뮬레이션 방식</h3>
+  <p><strong>5.1 흡수 계산 ("흡수 손실", "스윕·지도", "퍼듀 사양" 탭).</strong> PEDOT을 복소 유전율 ε = (n + ik)²인 층으로 넣고 도파 모드를 근사 없이 풉니다. 각 층 안의 해석해를 전달행렬로 이어 붙이므로 공간 격자가 없습니다.</p>
+  <div class="eq"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mrow><mo fence="true">(</mo><mtable rowspacing="0.16em" columnalign="center" columnspacing="1em"><mtr><mtd><mstyle scriptlevel="0" displaystyle="false"><msup><mi>U</mi><mo mathvariant="normal" lspace="0em" rspace="0em">′</mo></msup></mstyle></mtd></mtr><mtr><mtd><mstyle scriptlevel="0" displaystyle="false"><msup><mi>V</mi><mo mathvariant="normal" lspace="0em" rspace="0em">′</mo></msup></mstyle></mtd></mtr></mtable><mo fence="true">)</mo></mrow><mo>=</mo><mrow><mo fence="true">(</mo><mtable rowspacing="0.16em" columnalign="center center" columnspacing="1em"><mtr><mtd><mstyle scriptlevel="0" displaystyle="false"><mrow><mi>cos</mi><mo>⁡</mo><mo stretchy="false">(</mo><msub><mi>κ</mi><mi>j</mi></msub><msub><mi>t</mi><mi>j</mi></msub><mo stretchy="false">)</mo></mrow></mstyle></mtd><mtd><mstyle scriptlevel="0" displaystyle="false"><mrow><msubsup><mi>κ</mi><mi>j</mi><mrow><mo>−</mo><mn>1</mn></mrow></msubsup><mi>sin</mi><mo>⁡</mo><mo stretchy="false">(</mo><msub><mi>κ</mi><mi>j</mi></msub><msub><mi>t</mi><mi>j</mi></msub><mo stretchy="false">)</mo></mrow></mstyle></mtd></mtr><mtr><mtd><mstyle scriptlevel="0" displaystyle="false"><mrow><mo>−</mo><msub><mi>κ</mi><mi>j</mi></msub><mi>sin</mi><mo>⁡</mo><mo stretchy="false">(</mo><msub><mi>κ</mi><mi>j</mi></msub><msub><mi>t</mi><mi>j</mi></msub><mo stretchy="false">)</mo></mrow></mstyle></mtd><mtd><mstyle scriptlevel="0" displaystyle="false"><mrow><mi>cos</mi><mo>⁡</mo><mo stretchy="false">(</mo><msub><mi>κ</mi><mi>j</mi></msub><msub><mi>t</mi><mi>j</mi></msub><mo stretchy="false">)</mo></mrow></mstyle></mtd></mtr></mtable><mo fence="true">)</mo></mrow><mrow><mo fence="true">(</mo><mtable rowspacing="0.16em" columnalign="center" columnspacing="1em"><mtr><mtd><mstyle scriptlevel="0" displaystyle="false"><mi>U</mi></mstyle></mtd></mtr><mtr><mtd><mstyle scriptlevel="0" displaystyle="false"><mi>V</mi></mstyle></mtd></mtr></mtable><mo fence="true">)</mo></mrow><mo separator="true">,</mo><mspace width="2em"/><msub><mi>κ</mi><mi>j</mi></msub><mo>=</mo><msub><mi>k</mi><mn>0</mn></msub><msqrt><mrow><msub><mi>ε</mi><mi>j</mi></msub><mo>−</mo><msubsup><mi>n</mi><mrow><mi mathvariant="normal">e</mi><mi mathvariant="normal">f</mi><mi mathvariant="normal">f</mi></mrow><mn>2</mn></msubsup></mrow></msqrt></mrow><annotation encoding="application/x-tex">\begin{pmatrix} U&#x27; \\ V&#x27; \end{pmatrix} = \begin{pmatrix} \cos(\kappa_j t_j) &amp; \kappa_j^{-1}\sin(\kappa_j t_j) \\ -\kappa_j\sin(\kappa_j t_j) &amp; \cos(\kappa_j t_j) \end{pmatrix}\begin{pmatrix} U \\ V \end{pmatrix}, \qquad \kappa_j = k_0\sqrt{\varepsilon_j - n_{\mathrm{eff}}^{2}}</annotation></semantics></math></span></div>
+  <div class="eq"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mi>F</mi><mo stretchy="false">(</mo><msub><mi>n</mi><mrow><mi mathvariant="normal">e</mi><mi mathvariant="normal">f</mi><mi mathvariant="normal">f</mi></mrow></msub><mo stretchy="false">)</mo><mo>=</mo><mi>V</mi><mo>+</mo><msub><mi>γ</mi><mi>c</mi></msub><mi>U</mi><mo>=</mo><mn>0</mn><mo separator="true">,</mo><mspace width="2em"/><mo stretchy="false">(</mo><mi>U</mi><mo separator="true">,</mo><mi>V</mi><mo stretchy="false">)</mo><mo>=</mo><mo stretchy="false">(</mo><mn>1</mn><mo separator="true">,</mo><msub><mi>γ</mi><mi>s</mi></msub><mo stretchy="false">)</mo><mtext> (기판 쪽 시작값)</mtext></mrow><annotation encoding="application/x-tex">F(n_{\mathrm{eff}}) = V + \gamma_c U = 0, \qquad (U, V) = (1, \gamma_s)\ \text{(기판 쪽 시작값)}</annotation></semantics></math></span></div>
+  <p>복소 평면에는 부호가 바뀌는 구간이 없어 이분법을 쓸 수 없습니다. 그래서 (1) 모든 k = 0인 구조에서 이분법으로 실수 근을 찾고, (2) k를 1/8씩 8단계로 켜며 앞 단계의 근에서 secant법으로 근을 따라가고, (3) 층 j의 k만 10⁻⁵ 올려 n″의 변화로 Γ_j를 구합니다.</p>
+  <div class="eq"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mi>x</mi><mrow><mi>m</mi><mo>+</mo><mn>1</mn></mrow></msub><mo>=</mo><msub><mi>x</mi><mi>m</mi></msub><mo>−</mo><mi>F</mi><mo stretchy="false">(</mo><msub><mi>x</mi><mi>m</mi></msub><mo stretchy="false">)</mo><mtext> </mtext><mfrac><mrow><msub><mi>x</mi><mi>m</mi></msub><mo>−</mo><msub><mi>x</mi><mrow><mi>m</mi><mo>−</mo><mn>1</mn></mrow></msub></mrow><mrow><mi>F</mi><mo stretchy="false">(</mo><msub><mi>x</mi><mi>m</mi></msub><mo stretchy="false">)</mo><mo>−</mo><mi>F</mi><mo stretchy="false">(</mo><msub><mi>x</mi><mrow><mi>m</mi><mo>−</mo><mn>1</mn></mrow></msub><mo stretchy="false">)</mo></mrow></mfrac><mo separator="true">,</mo><mspace width="2em"/><msub><mi mathvariant="normal">Γ</mi><mi>j</mi></msub><mo>≈</mo><mfrac><mrow><msup><mi>n</mi><mrow><mo mathvariant="normal">′</mo><mo mathvariant="normal">′</mo></mrow></msup><mo stretchy="false">(</mo><msub><mi>k</mi><mi>j</mi></msub><mo>+</mo><mi>δ</mi><mi>k</mi><mo stretchy="false">)</mo><mo>−</mo><msup><mi>n</mi><mrow><mo mathvariant="normal">′</mo><mo mathvariant="normal">′</mo></mrow></msup><mo stretchy="false">(</mo><msub><mi>k</mi><mi>j</mi></msub><mo stretchy="false">)</mo></mrow><mrow><mi>δ</mi><mi>k</mi></mrow></mfrac><mo separator="true">,</mo><mtext>  </mtext><mi>δ</mi><mi>k</mi><mo>=</mo><msup><mn>10</mn><mrow><mo>−</mo><mn>5</mn></mrow></msup></mrow><annotation encoding="application/x-tex">x_{m+1} = x_m - F(x_m)\,\frac{x_m - x_{m-1}}{F(x_m) - F(x_{m-1})}, \qquad \Gamma_j \approx \frac{n&#x27;&#x27;(k_j + \delta k) - n&#x27;&#x27;(k_j)}{\delta k},\ \ \delta k = 10^{-5}</annotation></semantics></math></span></div>
+  <p><strong>5.2 캐리어 모델 ("문턱 배수", "선배 시료" 탭).</strong> 3절의 확산 방정식을 Δz ≈ 2 nm 칸, Δt = 0.05 ps 간격으로 풉니다. 한 걸음마다 재결합(반암시적)과 확산(암시적, 삼중대각 행렬)을 차례로 진행합니다.</p>
+  <div class="eq"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msubsup><mi>n</mi><mi>j</mi><mo lspace="0em" rspace="0em">∗</mo></msubsup><mo>=</mo><mfrac><msubsup><mi>n</mi><mi>j</mi><mi>m</mi></msubsup><mrow><mn>1</mn><mo>+</mo><mi mathvariant="normal">Δ</mi><mi>t</mi><mrow><mo fence="true">(</mo><msub><mi>k</mi><mn>1</mn></msub><mo>+</mo><msub><mi>k</mi><mn>2</mn></msub><msubsup><mi>n</mi><mi>j</mi><mi>m</mi></msubsup><mo>+</mo><msub><mi>k</mi><mn>3</mn></msub><mo stretchy="false">(</mo><msubsup><mi>n</mi><mi>j</mi><mi>m</mi></msubsup><msup><mo stretchy="false">)</mo><mn>2</mn></msup><mo fence="true">)</mo></mrow></mrow></mfrac><mo separator="true">,</mo><mspace width="2em"/><mo>−</mo><mi>r</mi><mtext> </mtext><msubsup><mi>n</mi><mrow><mi>j</mi><mo>−</mo><mn>1</mn></mrow><mrow><mi>m</mi><mo>+</mo><mn>1</mn></mrow></msubsup><mo>+</mo><mo stretchy="false">(</mo><mn>1</mn><mo>+</mo><mn>2</mn><mi>r</mi><mo stretchy="false">)</mo><mtext> </mtext><msubsup><mi>n</mi><mi>j</mi><mrow><mi>m</mi><mo>+</mo><mn>1</mn></mrow></msubsup><mo>−</mo><mi>r</mi><mtext> </mtext><msubsup><mi>n</mi><mrow><mi>j</mi><mo>+</mo><mn>1</mn></mrow><mrow><mi>m</mi><mo>+</mo><mn>1</mn></mrow></msubsup><mo>=</mo><msubsup><mi>n</mi><mi>j</mi><mo lspace="0em" rspace="0em">∗</mo></msubsup><mo separator="true">,</mo><mspace width="1em"/><mi>r</mi><mo>=</mo><mfrac><mrow><mi>D</mi><mi mathvariant="normal">Δ</mi><mi>t</mi></mrow><mrow><mi mathvariant="normal">Δ</mi><msup><mi>z</mi><mn>2</mn></msup></mrow></mfrac></mrow><annotation encoding="application/x-tex">n_j^{*} = \frac{n_j^{m}}{1 + \Delta t\left(k_1 + k_2 n_j^{m} + k_3 (n_j^{m})^{2}\right)}, \qquad -r\,n_{j-1}^{m+1} + (1+2r)\,n_j^{m+1} - r\,n_{j+1}^{m+1} = n_j^{*}, \quad r = \frac{D\Delta t}{\Delta z^{2}}</annotation></semantics></math></span></div>
+  <p>PEDOT 쪽 칸은 칸 중심에서 계면까지의 확산(Δz/2)과 계면 소멸 S가 직렬로 이어진다고 보고 유효 소멸 속도를 씁니다. 피코초 펌프는 시간 0의 초기 분포로 넣습니다.</p>
+  <div class="eq"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mi>S</mi><mrow><mi mathvariant="normal">e</mi><mi mathvariant="normal">f</mi><mi mathvariant="normal">f</mi></mrow></msub><mo>=</mo><mfrac><mi>S</mi><mrow><mn>1</mn><mo>+</mo><mi>S</mi><mtext> </mtext><mi mathvariant="normal">Δ</mi><mi>z</mi><mi mathvariant="normal">/</mi><mo stretchy="false">(</mo><mn>2</mn><mi>D</mi><mo stretchy="false">)</mo></mrow></mfrac><mo separator="true">,</mo><mspace width="2em"/><mrow><mo fence="true">(</mo><mn>1</mn><mo>+</mo><mi>r</mi><mo>+</mo><mfrac><mrow><msub><mi>S</mi><mrow><mi mathvariant="normal">e</mi><mi mathvariant="normal">f</mi><mi mathvariant="normal">f</mi></mrow></msub><mi mathvariant="normal">Δ</mi><mi>t</mi></mrow><mrow><mi mathvariant="normal">Δ</mi><mi>z</mi></mrow></mfrac><mo fence="true">)</mo></mrow><msubsup><mi>n</mi><mn>0</mn><mrow><mi>m</mi><mo>+</mo><mn>1</mn></mrow></msubsup><mo>−</mo><mi>r</mi><mtext> </mtext><msubsup><mi>n</mi><mn>1</mn><mrow><mi>m</mi><mo>+</mo><mn>1</mn></mrow></msubsup><mo>=</mo><msubsup><mi>n</mi><mn>0</mn><mo lspace="0em" rspace="0em">∗</mo></msubsup></mrow><annotation encoding="application/x-tex">S_{\mathrm{eff}} = \frac{S}{1 + S\,\Delta z/(2D)}, \qquad \left(1 + r + \frac{S_{\mathrm{eff}}\Delta t}{\Delta z}\right) n_0^{m+1} - r\,n_1^{m+1} = n_0^{*}</annotation></semantics></math></span></div>
+  <p>매 걸음 모드 가중 이득 G = σ Σ c_j(n_j − N_tr), c_j = Γ_P|𝓔(z_j)|²/Σ|𝓔|²를 계산하고, G ≥ α_abs + α₀인 시간의 합이 τ_w(기본 10 ps)에 이르면 ASE로 판정합니다. 문턱은 플루언스를 로그 이분법(17회)으로 찾고, σ는 유리/페로브스카이트의 문턱이 기준값(기본 45 µJ/cm²)이 되도록 먼저 맞춥니다. 흡수는 판정식의 오른쪽(α_abs)에, quenching은 경계 조건(S)에 들어갑니다. "흡수만"은 S = 0, "quenching만"은 CVD·PSS 층의 k = 0(층은 남겨 모드 모양 유지)으로 계산합니다.</p>
+  <p><strong>5.3 몬테카를로와 사양 계산.</strong> 선배 시료는 두께·k 기록이 없어, 보고서에서는 모르는 값을 범위에서 뽑아 3000회 반복하고 결론이 나온 비율을 셌습니다(결과는 "결과 요약" 탭). 계산 시간 때문에 이 페이지에서는 다시 돌리지 않습니다. 퍼듀 사양은 "PEDOT 몫 손실"(k를 넣은 손실 − k = 0 손실)이 기준 PEDOT:PSS와 같아지는 k를 이분법으로 찾습니다.</p>
+
+  <h3 id="d-prof">6. 교수님 DFB 시뮬레이터에서 가져온 것과 바꾼 것</h3>
+  <p>DFB 시뮬레이터는 (1) 격자층을 유효매질로 바꾼 슬랩 도파로에서 n_eff·Γ를 구하고, (2) 격자 한 주기를 푸리에 모달 방법(RCWA 계열)으로 풀어 결합계수 κ와 방사 손실을 뽑고, (3) 2-밴드 결합파 전달행렬로 유한 소자의 문턱 이득 g_th와 발진 파장을 찾고, (4) F_th 모듈에서 g_th를 펌프 플루언스로 바꿉니다. 모드를 풀 때는 재료의 k를 빼고 손실은 cm⁻¹ 값으로 따로 더합니다. PEDOT 문제에서 알고 싶은 것이 바로 그 손실이라, 이 지점을 바꿨습니다.</p>
+  <div class="tw"><table class="data">
+    <thead><tr><th>구성 요소</th><th>DFB 시뮬레이터</th><th>이 시뮬레이터</th></tr></thead>
+    <tbody>
+      <tr><td>화면 구성과 UI 도구</td><td>입력 패널 + 탭, SVG 그래프·표·2차원 지도 도구</td><td><strong>그대로 사용.</strong> 탭 내용만 새로 구성</td></tr>
+      <tr><td>재료 분산식</td><td>Malitson SiO₂, Sellmeier BK7·PMMA·PS</td><td><strong>그대로 사용.</strong> PEDOT·ITO·TPBi·Ag는 555·790 nm 값의 보간 추가</td></tr>
+      <tr><td>슬랩 특성함수 slabF, 모드 찾기 slabModes</td><td>실수 유전율 전달행렬 + 이분법</td><td><strong>그대로 사용</strong>(복소 근 추적의 출발점, 스캔 800칸)</td></tr>
+      <tr><td>손실 처리</td><td>모드 계산에서 k를 빼고 손실을 숫자로 더함</td><td><strong>바꿈.</strong> 흡수층 k를 유전율에 넣고 복소 n_eff에서 손실을 직접 구함</td></tr>
+      <tr><td>구속 계수 Γ</td><td>실수 장의 적분(slabDetail)</td><td><strong>바꿈.</strong> 정의 Γ_j = ∂n″/∂k_j를 수치 미분(흡수가 큰 Ag까지 다룸)</td></tr>
+      <tr><td>층 구조</td><td>기판 / 격자·페로브스카이트 / 커버층 2개(n만)</td><td><strong>바꿈.</strong> 하부층·커버층을 원하는 만큼, 모든 층에 k</td></tr>
+      <tr><td>복소 근 추적</td><td>없음</td><td><strong>새로 작성:</strong> ccos, csin, gam, disp, withIm, refine, solveFlat, profile</td></tr>
+      <tr><td>F_th 모듈 → 캐리어 모델</td><td>깊이 균일 N, 가우시안 펄스의 dN/dt = G − k₁N − k₂N² − k₃N³, 최대 N이 N_th에 닿는 플루언스</td><td><strong>확장.</strong> 같은 재결합 식에 깊이 방향 확산, 계면 소멸 S(Robin 경계), 모드 가중 이득, 시간 유지 조건 τ_w를 더함</td></tr>
+      <tr><td>단위셀 RCWA, 결합파 유한 소자, E–k·원거리장</td><td>격자 공진기의 핵심 계산</td><td><strong>쓰지 않음.</strong> 선배 시료는 격자 없는 평탄 박막의 ASE라서 필요 없음</td></tr>
+      <tr><td>새 탭</td><td>—</td><td>문턱 배수, 선배 시료 재현, 퍼듀 사양, k 추정, 결과 요약, 이 설명</td></tr>
+    </tbody>
+  </table></div>
+  <p>DFB 시뮬레이터의 F_th 모듈은 "최대 밀도가 N_th에 닿는가"만 보므로 이득에 상한이 생기지 않습니다. 캐리어 모델은 이득이 τ_w 동안 유지되어야 해서, Auger 재결합 때문에 유지할 수 있는 이득에 상한(150 nm에서 약 450 cm⁻¹)이 생깁니다. 흡수가 이 상한에 가까워지면 문턱이 급격히 커지고, 40배 같은 큰 배수도 흡수만으로 나올 수 있습니다.</p>
+
+  <h3 id="d-check">7. 검증과 한계</h3>
+  <ul>
+    <li><strong>복소 모드 풀이:</strong> 따로 짠 파이썬 복소 전달행렬 계산과 TE0 21.48 cm⁻¹, TM0 106.2 cm⁻¹로 일치합니다(아래 "검증 실행").</li>
+    <li><strong>수치 수렴:</strong> Δt와 Δz를 절반으로 줄여도 문턱 배수가 0.2% 안에서 같았습니다(2.370 / 4.056 / 1.802배).</li>
+    <li><strong>해석해:</strong> 확산 소멸 시간이 계산 126 ps, 해석해 125 ps로 1% 안에서 맞습니다.</li>
+    <li><strong>근사식:</strong> PMMA 두께에 따른 흡수 감소가 지수식 e^(−2γs)와 1% 안에서 맞습니다(10–100 nm).</li>
+    <li><strong>연구실 논문:</strong> 유리/MAPbI₃(n 2.55, 790 nm)의 TE0 차단 30.8 nm, TE1·TE2가 생기는 223·415 nm가 Lee, …, Roh, Nanoscale 18, 6576 (2026)의 설명(약 30 nm, 약 200·400 nm)과 맞습니다. 154 nm(논문의 최저 문턱)에서 Γ_P는 이미 0.95입니다.</li>
+  </ul>
+  <p><strong>한계.</strong> 평탄하고 균일한 층만 다룹니다(스트라이프 폭, 거칠기, 이방성 없음). 이득은 선형 σ(n − N_tr)이고, 펌프는 순간으로 봅니다(수십 ps 이상 펄스에는 맞지 않음). ASE 판정은 α₀와 τ_w로 단순화했고, quenching은 단일 S로 묶어 전하 이동과 Förster 전달을 구분하지 않습니다. 광학 상수와 캐리어 매개변수 대부분은 가정값이라, 결론은 주로 "같은 가정을 쓴 두 구조의 비율"에서 읽어야 합니다.</p>
+
+  <h3 id="d-use">8. 탭별 사용법</h3>
+  <dl class="gl">
+    <dt id="u-loss">흡수 손실</dt>
+    <dd>왼쪽 패널의 층 구조에 대해 TE0·TM0 모드를 풀어 α_abs, Δg, Γ_P, 층별 손실 몫, 깊이 방향 모드 세기를 보여 줍니다. 입력을 바꾸면 바로 다시 계산합니다.</dd>
+    <dt id="u-sweep">스윕·지도</dt>
+    <dd>층 두께나 k 하나를 바꿔 가며 Δg를 그리거나(문헌 k 다섯 개를 겹쳐 그릴 수 있음), 두께 × k의 2차원 지도를 그립니다. 지도의 점을 누르면 그 조건을 입력에 넣을 수 있습니다.</dd>
+    <dt id="u-thr">문턱 배수</dt>
+    <dd>캐리어 모델로 지금 구조의 문턱이 유리/페로브스카이트의 몇 배인지 흡수만·quenching만·둘 다로 나눠 계산합니다. 흡수 손실에 따른 배수 곡선과, PMMA 스페이서가 있으면 스페이서 두께 스윕도 그립니다. 펌프 방향과 S₀·λ_q는 왼쪽 패널에서 바꿉니다.</dd>
+    <dt id="u-senior">선배 시료</dt>
+    <dd>선배 시료 18개의 Δg와, PSS를 CVD로 바꾼 쌍의 실측 배수·Δg 비·캐리어 모델 배수를 비교합니다. 위의 가정값(k, 두께)을 바꾸면 표가 바뀝니다.</dd>
+    <dt id="u-spec">퍼듀 사양</dt>
+    <dd>소자 구조에서 CVD PEDOT 두께마다 기준 PEDOT:PSS만큼만 흡수하는 최대 k를 구합니다. 퍼듀에 요청할 사양의 근거입니다.</dd>
+    <dt id="u-kest">k 추정</dt>
+    <dd>PEDOT 박막의 UV-vis 투과·반사와 두께로 k를 구해 층에 넣습니다.</dd>
+    <dt id="u-summary">결과 요약</dt>
+    <dd>2026.12.20까지 돌린 계산(몬테카를로 포함)의 결론과 수치를 모았습니다. 이 페이지에서 다시 계산하지 않는 고정된 결과입니다.</dd>
+  </dl>
+</div>
+</section>
+    <section class="card" data-tab="docs">
+      <header><h2>검증 실행</h2><p class="sub">이 브라우저에서 엔진을 직접 돌려 기준값과 비교합니다.</p></header>
+      <div class="btnrow"><button class="btn primary" type="button" id="vRun">검증 실행</button><span class="hint" id="vMsg">5–10초가 걸립니다.</span></div>
+      <div class="tw" id="vOut"></div>
+    </section>
+  </div>
+</main>
+
+<script>
+/* UI kit for the DFB simulator: DOM helpers, SVG charts (line / stem), cross-section drawing, field heat map.
+   Every colour comes from the page's CSS tokens, so charts follow the light / dark theme. */
+(function (root) {
+  'use strict';
+  var NS = 'http://www.w3.org/2000/svg';
+  var uid = 0;
+
+  function setCss(e, css) { for (var k in css) if (css[k] != null) e.style.setProperty(k, css[k]); }
+  function S(tag, attrs, text) {
+    var e = document.createElementNS(NS, tag), k;
+    for (k in (attrs || {})) {
+      if (attrs[k] == null) continue;
+      if (k === 'css') setCss(e, attrs[k]); else e.setAttribute(k, attrs[k]);
+    }
+    if (text != null) e.textContent = text;
+    return e;
+  }
+  function H(tag, attrs, kids) {
+    var e = document.createElement(tag), k;
+    for (k in (attrs || {})) {
+      var v = attrs[k];
+      if (v == null || v === false) continue;
+      if (k === 'class') e.className = v;
+      else if (k === 'text') e.textContent = v;
+      else if (k === 'css') setCss(e, v);
+      else e.setAttribute(k, v === true ? '' : v);
+    }
+    (kids || []).forEach(function (c) { if (c != null && c !== false) e.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); });
+    return e;
+  }
+  /* 'g_{th}' -> g<sub>th</sub>, for labels written in the code */
+  function rich(str) {
+    var out = [], re = /_\{([^}]*)\}/g, last = 0, m;
+    str = String(str);
+    while ((m = re.exec(str))) {
+      if (m.index > last) out.push(str.slice(last, m.index));
+      out.push(H('sub', { text: m[1] }));
+      last = re.lastIndex;
+    }
+    if (last < str.length) out.push(str.slice(last));
+    return out;
+  }
+  function plain(str) { return String(str == null ? '' : str).replace(/_\{([^}]*)\}/g, '_$1'); }
+
+  /* ------------------------------ copy ------------------------------------ */
+  function showManual(text) {
+    var old = document.getElementById('copyDialog'); if (old) old.parentNode.removeChild(old);
+    var ta = H('textarea', { id: 'copyDialogText', readonly: true, 'aria-label': '복사할 내용' }); ta.value = text;
+    var close = H('button', { class: 'btn', type: 'button', text: '닫기' });
+    var box = H('div', { class: 'dialog', id: 'copyDialog', role: 'dialog', 'aria-label': '직접 복사' }, [
+      H('div', { class: 'dialog-box' }, [
+        H('p', { text: '자동 복사가 막혀 있습니다. 아래 내용을 선택해 Ctrl+C로 복사하세요.' }), ta, H('div', { class: 'btnrow' }, [close])
+      ])
+    ]);
+    close.addEventListener('click', function () { box.parentNode.removeChild(box); });
+    document.body.appendChild(box); ta.focus(); ta.select();
+  }
+  function copyText(text, btn) {
+    function done(ok) {
+      if (!btn) return;
+      var old = btn.getAttribute('data-label') || btn.textContent;
+      btn.setAttribute('data-label', old);
+      btn.textContent = ok ? '복사됨' : '직접 복사';
+      setTimeout(function () { btn.textContent = old; }, 1600);
+    }
+    function fallback() {
+      var ta = H('textarea', { class: 'copybuf', 'aria-hidden': 'true', tabindex: '-1' }), ok = false;
+      ta.value = text; document.body.appendChild(ta); ta.select();
+      try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+      document.body.removeChild(ta);
+      if (!ok) showManual(text);
+      done(ok);
+    }
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(function () { done(true); }, fallback);
+      else fallback();
+    } catch (e) { fallback(); }
+  }
+
+  /* ------------------------------ tables ---------------------------------- */
+  /* tbl: {cols:[label], rows:[[cell]], raw:[[value]] (optional, used for copying)} */
+  function makeTable(tbl, cls) {
+    var t = H('table', { class: 'data' + (cls ? ' ' + cls : '') }), hr = H('tr');
+    tbl.cols.forEach(function (c) { hr.appendChild(H('th', { scope: 'col' }, rich(c))); });
+    t.appendChild(H('thead', null, [hr]));
+    var tb = H('tbody');
+    tbl.rows.forEach(function (r) {
+      var tr = H('tr');
+      r.forEach(function (c) { tr.appendChild(H('td', { text: c == null ? '–' : String(c) })); });
+      tb.appendChild(tr);
+    });
+    t.appendChild(tb);
+    return t;
+  }
+  function toTSV(tbl) {
+    function clean(c) { return plain(c).replace(/[\t\r\n]+/g, ' '); }
+    var rows = tbl.raw || tbl.rows;
+    return [tbl.cols.map(clean).join('\t')].concat(rows.map(function (r) { return r.map(function (c) { return c == null ? '' : clean(c); }).join('\t'); })).join('\n');
+  }
+  function copyButton(tbl, label) {
+    var b = H('button', { class: 'btn small', type: 'button', text: label || '표 복사' });
+    b.addEventListener('click', function () { copyText(toTSV(typeof tbl === 'function' ? tbl() : tbl), b); });
+    return b;
+  }
+  function tableView(tbl, open, label) {
+    var det = H('details', { class: 'tv' });
+    if (open) det.open = true;
+    det.appendChild(H('summary', { text: label || '표로 보기' }));
+    det.appendChild(H('div', { class: 'tv-body' }, [H('div', { class: 'tw' }, [makeTable(tbl)]), copyButton(tbl)]));
+    return det;
+  }
+
+  /* ------------------------------ axes ------------------------------------ */
+  function niceStep(span, n) {
+    var raw = span / Math.max(1, n), p = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / p;
+    return (f <= 1.0000001 ? 1 : f <= 2.0000001 ? 2 : f <= 5.0000001 ? 5 : 10) * p;
+  }
+  function tickList(lo, hi, step) {
+    var out = [], a = Math.ceil(lo / step - 1e-9), b = Math.floor(hi / step + 1e-9);
+    for (var i = a; i <= b; i++) out.push(i * step);
+    return out;
+  }
+  function decimals(step) { return Math.min(6, Math.max(0, -Math.floor(Math.log10(step) + 1e-9))); }
+  function numText(v, d) {
+    if (!isFinite(v)) return '–';
+    var a = Math.abs(v);
+    if (a !== 0 && (a >= 1e6 || a < 1e-4)) return v.toExponential(2);
+    return v.toFixed(d);
+  }
+  function autoFmt(v) {
+    if (v == null || !isFinite(v)) return '–';
+    var a = Math.abs(v);
+    if (a === 0) return '0';
+    if (a >= 1e6 || a < 1e-3) return v.toExponential(3);
+    return String(+v.toPrecision(5));
+  }
+
+  /* ------------------------------ chart ----------------------------------- */
+  /* cfg: {title, h, xLabel, yLabel, xUnit, yUnit, xFmt, yFmt, yZero, xMin, xMax, yMin, yMax,
+           series:[{name, color, pts:[[x,y]], dash, markers, noLegend, noTip}],
+           stems:[{x, y, color, name, tip:[[k,v]]}], legendItems:[{name,color,dash,dot}],
+           bands:[{x0,x1,label,fill}], vlines:[{x,label}], table, empty, endLabels} */
+  function chart(host, cfg) {
+    var prev = host.querySelector('details.tv'), wasOpen = !!(prev && prev.open), i;
+    host.__cfg = cfg; host.classList.add('chart'); host.textContent = '';
+    var series = (cfg.series || []).map(function (s) {
+      var c = {}; for (var k in s) c[k] = s[k];
+      c.pts = (s.pts || []).filter(function (p) { return isFinite(p[0]) && isFinite(p[1]); });
+      return c;
+    }).filter(function (s) { return s.pts.length; });
+    var stems = (cfg.stems || []).filter(function (s) { return isFinite(s.x) && isFinite(s.y); });
+    if (cfg.title) host.appendChild(H('h3', { class: 'chart-title' }, rich(cfg.title)));
+    if (!series.length && !stems.length) { host.appendChild(H('p', { class: 'empty', text: cfg.empty || '표시할 데이터가 없습니다.' })); return; }
+
+    var leg = cfg.legendItems || series.filter(function (s) { return !s.noLegend; }).map(function (s) { return { name: s.name, color: s.color, dash: s.dash }; });
+    if (leg.length >= 2) {
+      var lg = H('div', { class: 'legend' });
+      leg.forEach(function (l) {
+        lg.appendChild(H('span', { class: 'lg' }, [H('span', { class: 'sw' + (l.dot ? ' dot' : '') + (l.dash ? ' dash' : ''), css: { color: l.color } }), l.name]));
+      });
+      host.appendChild(lg);
+    }
+
+    var W = Math.max(260, Math.floor(host.clientWidth || 520)), Ht = cfg.h || 220;
+    var endLab = cfg.endLabels !== false && !stems.length && series.length >= 2 && series.length <= 4;
+    var m = { l: 56, r: endLab ? 60 : 18, t: 26, b: 40 }, pw = W - m.l - m.r, ph = Ht - m.t - m.b;
+    var xs = [], ys = [];
+    series.forEach(function (s) { s.pts.forEach(function (p) { xs.push(p[0]); ys.push(p[1]); }); });
+    stems.forEach(function (s) { xs.push(s.x); ys.push(s.y); });
+    var x0 = cfg.xMin != null ? cfg.xMin : Math.min.apply(null, xs), x1 = cfg.xMax != null ? cfg.xMax : Math.max.apply(null, xs);
+    if (!(x1 > x0)) { var hx = Math.abs(x0) * 0.01 || 0.5; x0 -= hx; x1 += hx; }
+    var ylo = Math.min.apply(null, ys), yhi = Math.max.apply(null, ys);
+    if (cfg.yZero !== false) ylo = Math.min(0, ylo);
+    if (cfg.yMax != null) yhi = cfg.yMax;
+    if (cfg.yMin != null) ylo = cfg.yMin;
+    if (!(yhi > ylo)) { var hy = Math.abs(ylo) * 0.05 || 0.5; yhi = ylo + hy; if (cfg.yZero === false) ylo -= hy; }
+    var padY = (yhi - ylo) * 0.07;
+    if (cfg.yMax == null) yhi += padY;
+    if (cfg.yZero === false && cfg.yMin == null) ylo -= padY;
+    var ystep = niceStep(yhi - ylo, 4);
+    var y0 = Math.floor(ylo / ystep + 1e-9) * ystep, y1 = Math.ceil(yhi / ystep - 1e-9) * ystep;
+    if (cfg.yZero !== false && y0 > 0) y0 = 0;
+    var yt = tickList(y0, y1, ystep), xstep = niceStep(x1 - x0, Math.max(2, Math.floor(pw / 84))), xt = tickList(x0, x1, xstep);
+    var xd = decimals(xstep), yd = decimals(ystep);
+    var xFmt = cfg.xFmt || function (v) { return numText(v, xd); }, yFmt = cfg.yFmt || function (v) { return numText(v, yd); };
+    var xTip = cfg.xTip || autoFmt, yTip = cfg.yTip || autoFmt;
+    function px(x) { return m.l + (x - x0) / (x1 - x0) * pw; }
+    function py(y) { return m.t + (1 - (y - y0) / (y1 - y0)) * ph; }
+
+    var svg = S('svg', { width: W, height: Ht, viewBox: '0 0 ' + W + ' ' + Ht, role: 'img', 'aria-label': plain(cfg.aria || cfg.title || cfg.yLabel || '그래프') });
+    var clipId = 'clip' + (++uid), defs = S('defs'), cp = S('clipPath', { id: clipId });
+    cp.appendChild(S('rect', { x: m.l, y: m.t - 5, width: pw, height: ph + 10 }));
+    defs.appendChild(cp); svg.appendChild(defs);
+
+    (cfg.bands || []).forEach(function (b) {
+      var a = Math.max(x0, Math.min(b.x0, b.x1)), c = Math.min(x1, Math.max(b.x0, b.x1));
+      if (!(c > a)) return;
+      if (b.fill !== false) svg.appendChild(S('rect', { x: px(a), y: m.t, width: Math.max(1, px(c) - px(a)), height: ph, class: 'band' }));
+      if (b.label) svg.appendChild(S('text', { x: (px(a) + px(c)) / 2, y: m.t + 12, 'text-anchor': 'middle', class: 'ann' }, b.label));
+    });
+    yt.forEach(function (v) {
+      svg.appendChild(S('line', { x1: m.l, x2: m.l + pw, y1: py(v), y2: py(v), class: 'grid' }));
+      svg.appendChild(S('text', { x: m.l - 8, y: py(v) + 4, 'text-anchor': 'end', class: 'num' }, yFmt(v)));
+    });
+    svg.appendChild(S('line', { x1: m.l, x2: m.l + pw, y1: m.t + ph, y2: m.t + ph, class: 'axis' }));
+    xt.forEach(function (v) {
+      svg.appendChild(S('line', { x1: px(v), x2: px(v), y1: m.t + ph, y2: m.t + ph + 4, class: 'axis' }));
+      svg.appendChild(S('text', { x: px(v), y: m.t + ph + 17, 'text-anchor': 'middle', class: 'num' }, xFmt(v)));
+    });
+    if (cfg.xLabel) svg.appendChild(S('text', { x: m.l + pw / 2, y: Ht - 5, 'text-anchor': 'middle' }, cfg.xLabel + (cfg.xUnit ? ' (' + cfg.xUnit + ')' : '')));
+    if (cfg.yLabel) svg.appendChild(S('text', { x: 6, y: 12 }, cfg.yLabel + (cfg.yUnit ? ' (' + cfg.yUnit + ')' : '')));
+    (cfg.vlines || []).forEach(function (v) {
+      if (!(v.x >= x0 && v.x <= x1)) return;
+      svg.appendChild(S('line', { x1: px(v.x), x2: px(v.x), y1: m.t, y2: m.t + ph, class: 'vl' }));
+      if (v.label) {
+        var right = px(v.x) < m.l + pw * 0.62;
+        svg.appendChild(S('text', { x: px(v.x) + (right ? 5 : -5), y: m.t + 11, 'text-anchor': right ? 'start' : 'end', class: 'ann' }, v.label));
+      }
+    });
+
+    var gData = S('g', { 'clip-path': 'url(#' + clipId + ')' });
+    svg.appendChild(gData);
+    series.forEach(function (s) {
+      var d = '', prevSeg = null;
+      s.pts.forEach(function (p, k) {
+        var brk = s.breaks && prevSeg != null && s.breaks[k] !== prevSeg;
+        d += (k && !brk ? 'L' : 'M') + px(p[0]).toFixed(1) + ' ' + py(p[1]).toFixed(1);
+        if (s.breaks) prevSeg = s.breaks[k];
+      });
+      gData.appendChild(S('path', { d: d, fill: 'none', 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round', 'stroke-dasharray': s.dash ? '5 4' : null, css: { stroke: s.color } }));
+      if (s.markers) s.pts.forEach(function (p) { gData.appendChild(S('circle', { cx: px(p[0]), cy: py(p[1]), r: 4, class: 'ring', css: { fill: s.color } })); });
+    });
+    stems.forEach(function (s) {
+      gData.appendChild(S('line', { x1: px(s.x), x2: px(s.x), y1: py(Math.max(y0, 0)), y2: py(s.y), 'stroke-width': 2, css: { stroke: s.color } }));
+      gData.appendChild(S('circle', { cx: px(s.x), cy: py(s.y), r: s.big ? 6 : 4.5, class: 'ring', css: { fill: s.color } }));
+    });
+    if (endLab) {
+      var labs = series.map(function (s) { var p = s.pts[s.pts.length - 1]; return { s: s, y: Math.max(m.t, Math.min(m.t + ph, py(p[1]))) }; }).sort(function (a, b) { return a.y - b.y; });
+      for (i = 1; i < labs.length; i++) if (labs[i].y - labs[i - 1].y < 13) labs[i].y = labs[i - 1].y + 13;
+      var over = labs[labs.length - 1].y - (m.t + ph);
+      if (over > 0) labs.forEach(function (l) { l.y -= over; });
+      labs.forEach(function (l) {
+        svg.appendChild(S('circle', { cx: m.l + pw + 9, cy: l.y, r: 3, css: { fill: l.s.color } }));
+        svg.appendChild(S('text', { x: m.l + pw + 16, y: l.y + 4, class: 'lab' }, l.s.short || l.s.name));
+      });
+    }
+
+    /* hover layer */
+    var hov = S('g', { 'pointer-events': 'none' });
+    svg.appendChild(hov);
+    var hit = S('rect', { x: m.l, y: m.t, width: pw, height: ph, fill: 'transparent' });
+    svg.appendChild(hit);
+    host.appendChild(svg);
+    var tip = H('div', { class: 'tip' });
+    host.appendChild(tip);
+    var tipSeries = series.filter(function (s) { return !s.noTip; });
+    function hide() { hov.textContent = ''; tip.style.display = 'none'; }
+    function row(color, name, val) {
+      return H('div', { class: 'r' }, [H('span', null, [color ? H('span', { class: 'sw dot', css: { color: color } }) : null, name]), H('b', { text: val })]);
+    }
+    function move(evt) {
+      var r = svg.getBoundingClientRect(), mx = (evt.clientX - r.left) * (W / r.width), bestX = null, bd = Infinity, j, k;
+      hov.textContent = ''; tip.textContent = '';
+      if (stems.length) {
+        var bs = null;
+        stems.forEach(function (s) { var dd = Math.abs(px(s.x) - mx); if (dd < bd) { bd = dd; bs = s; } });
+        if (!bs || bd > 40) { hide(); return; }
+        bestX = bs.x;
+        hov.appendChild(S('circle', { cx: px(bs.x), cy: py(bs.y), r: 8, fill: 'none', 'stroke-width': 2, css: { stroke: bs.color } }));
+        tip.appendChild(H('div', { class: 'h', text: bs.name || '' }));
+        (bs.tip || []).forEach(function (t) { tip.appendChild(row(null, t[0], t[1])); });
+      } else {
+        for (j = 0; j < tipSeries.length; j++) for (k = 0; k < tipSeries[j].pts.length; k++) {
+          var dd = Math.abs(px(tipSeries[j].pts[k][0]) - mx);
+          if (dd < bd) { bd = dd; bestX = tipSeries[j].pts[k][0]; }
+        }
+        if (bestX == null) { hide(); return; }
+        hov.appendChild(S('line', { x1: px(bestX), x2: px(bestX), y1: m.t, y2: m.t + ph, class: 'cross' }));
+        tip.appendChild(H('div', { class: 'h', text: (cfg.xLabel ? cfg.xLabel + ' ' : '') + xTip(bestX) + (cfg.xUnit ? ' ' + cfg.xUnit : '') }));
+        tipSeries.forEach(function (s) {
+          var bp = null, d2 = Infinity;
+          s.pts.forEach(function (p) { var q = Math.abs(px(p[0]) - px(bestX)); if (q < d2) { d2 = q; bp = p; } });
+          if (!bp || d2 > 6) return;
+          var cy = py(bp[1]);
+          if (cy >= m.t - 5 && cy <= m.t + ph + 5) hov.appendChild(S('circle', { cx: px(bp[0]), cy: cy, r: 4.5, class: 'ring', css: { fill: s.color } }));
+          tip.appendChild(row(s.color, s.name, yTip(bp[1]) + (cfg.yUnit ? ' ' + cfg.yUnit : '')));
+        });
+      }
+      tip.style.display = 'block';
+      var tw = tip.offsetWidth, left = px(bestX) * (r.width / W) + 14;
+      if (left + tw > r.width - 4) left = px(bestX) * (r.width / W) - tw - 14;
+      tip.style.left = Math.max(0, left) + 'px';
+      tip.style.top = (svg.offsetTop + m.t + 2) + 'px';
+    }
+    hit.addEventListener('pointermove', move);
+    hit.addEventListener('pointerdown', move);
+    hit.addEventListener('pointerleave', hide);
+
+    var tbl = cfg.table || autoTable(cfg, series, stems);
+    if (tbl) host.appendChild(tableView(tbl, wasOpen));
+  }
+  function autoTable(cfg, series, stems) {
+    var xl = (cfg.xLabel || 'x') + (cfg.xUnit ? ' (' + cfg.xUnit + ')' : ''), yu = cfg.yUnit ? ' (' + cfg.yUnit + ')' : '';
+    if (stems.length) {
+      return { cols: ['모드', xl, (cfg.yLabel || 'y') + yu], rows: stems.map(function (s) { return [s.name || '', autoFmt(s.x), autoFmt(s.y)]; }) };
+    }
+    var map = {}, keys = [];
+    series.forEach(function (s, si) {
+      if (s.noTip) return;
+      s.pts.forEach(function (p) { var k = String(p[0]); if (!map[k]) { map[k] = { x: p[0], v: [] }; keys.push(k); } map[k].v[si] = p[1]; });
+    });
+    var used = series.map(function (s, si) { return si; }).filter(function (si) { return !series[si].noTip; });
+    keys.sort(function (a, b) { return map[a].x - map[b].x; });
+    if (keys.length > 400) { var st = Math.ceil(keys.length / 400); keys = keys.filter(function (k, i) { return i % st === 0; }); }
+    return {
+      cols: [xl].concat(used.map(function (si) { return series[si].name + yu; })),
+      rows: keys.map(function (k) { return [autoFmt(map[k].x)].concat(used.map(function (si) { return map[k].v[si] == null ? null : autoFmt(map[k].v[si]); })); })
+    };
+  }
+  /* ------------------------------ cross-section --------------------------- */
+  /* interface k of a cell (0 = top of the perovskite, then the cover layers) as a polyline covering [xa, xb] */
+  function ifPoints(c, k, xa, xb) {
+    var q = c.ifs[k], L = c.Lambda, hw = c.duty * L / 2, pts = [], i;
+    if (!(q.a > 0)) return [[xa, q.zMean], [xb, q.zMean]];
+    if (c.top === 'rect') {
+      for (i = Math.floor((xa + L / 2) / L + 1e-9); i * L - L / 2 < xb - 1e-9; i++) {
+        var xc = i * L;
+        pts.push([xc - L / 2, q.lo], [xc - hw, q.lo], [xc - hw, q.hi], [xc + hw, q.hi], [xc + hw, q.lo], [xc + L / 2, q.lo]);
+      }
+      return pts;
+    }
+    var n = Math.max(24, Math.round(48 * (xb - xa) / L));
+    for (i = 0; i <= n; i++) { var x = xa + (xb - xa) * i / n; pts.push([x, c.zIfAt(k, x)]); }
+    return pts;
+  }
+  function slotOf(m, covers) { var i = +String(m).slice(1); return covers && covers[i] && covers[i].slot != null ? covers[i].slot : i; }
+  /* items: [{cell (from DFB.buildCell), label, covers (geo.covers; fixes the colour of each cover layer)}], one common scale */
+  function schematic(host, items) {
+    host.textContent = '';
+    var ok = items.filter(function (it) { return it.cell.ok; });
+    var W = Math.max(220, Math.floor(host.clientWidth || 340)), Lmax = 0, zmax = 0;
+    ok.forEach(function (it) { Lmax = Math.max(Lmax, it.cell.Lambda); zmax = Math.max(zmax, it.cell.zTop); });
+    var sub = Math.max(30, 0.28 * zmax), air = Math.max(14, 0.14 * zmax);
+    var sc = ok.length ? Math.min(W / (2 * Lmax), 170 / (zmax + sub + air)) : 1;
+    items.forEach(function (it) {
+      var fig = H('figure', { class: 'schem-item' });
+      host.appendChild(fig);
+      if (!it.cell.ok) { fig.appendChild(H('p', { class: 'hint', text: it.label + ': ' + it.cell.msg })); return; }
+      var c = it.cell, L = c.Lambda, nPer = Math.max(2, Math.min(10, Math.floor(W / (L * sc) + 1e-6)));
+      var w = nPer * L * sc, h = (zmax + sub + air) * sc, i, k, hw = c.duty * L / 2;
+      var svg = S('svg', { width: Math.round(w), height: Math.round(h), viewBox: '0 0 ' + w.toFixed(2) + ' ' + h.toFixed(2), role: 'img', 'aria-label': it.label + ' 단면 그림' });
+      function X(x) { return (x + L / 2) * sc; }
+      function Z(z) { return (zmax + air - z) * sc; }
+      svg.appendChild(S('rect', { x: 0, y: 0, width: w.toFixed(2), height: h.toFixed(2), class: 'm-air' }));
+      var xa = -L / 2, xb = (nPer - 0.5) * L;
+      for (k = c.ifs.length - 1; k >= 0; k--) {
+        var d = ifPoints(c, k, xa, xb).map(function (p, q) { return (q ? 'L' : 'M') + X(p[0]).toFixed(2) + ' ' + Z(p[1]).toFixed(2); }).join('');
+        d += 'L' + X(xb).toFixed(2) + ' ' + Z(0).toFixed(2) + 'L' + X(xa).toFixed(2) + ' ' + Z(0).toFixed(2) + 'Z';
+        svg.appendChild(S('path', { d: d, class: k === 0 ? 'm-pvk' : 'm-cov' + slotOf(c.ifs[k].m, it.covers) }));
+      }
+      if (c.fill < 1 && c.d > 0 && hw > 0) {
+        for (i = -1; i < nPer; i++) svg.appendChild(S('rect', { x: X(i * L + hw).toFixed(2), y: Z(c.d).toFixed(2), width: ((L - 2 * hw) * sc).toFixed(2), height: ((1 - c.fill) * c.d * sc).toFixed(2), class: 'm-air' }));
+      }
+      svg.appendChild(S('rect', { x: 0, y: Z(0).toFixed(2), width: w.toFixed(2), height: (h - Z(0)).toFixed(2), class: 'm-sio2' }));
+      if (c.d > 0 && hw > 0) for (i = 0; i < nPer; i++) svg.appendChild(S('rect', { x: X(i * L - hw).toFixed(2), y: Z(c.d).toFixed(2), width: (2 * hw * sc).toFixed(2), height: (c.d * sc + 0.6).toFixed(2), class: 'm-sio2' }));
+      /* period marker between two ridge centres */
+      var yd = Z(0) + Math.min(h - Z(0) - 5, Math.max(9, (h - Z(0)) * 0.55));
+      svg.appendChild(S('line', { x1: X(0), x2: X(L), y1: yd, y2: yd, class: 'dim' }));
+      svg.appendChild(S('line', { x1: X(0), x2: X(0), y1: yd - 3, y2: yd + 3, class: 'dim' }));
+      svg.appendChild(S('line', { x1: X(L), x2: X(L), y1: yd - 3, y2: yd + 3, class: 'dim' }));
+      if (L * sc > 30) svg.appendChild(S('text', { x: X(L / 2), y: yd - 3, 'text-anchor': 'middle', class: 'dimt' }, 'Λ'));
+      fig.appendChild(svg);
+      fig.appendChild(H('figcaption', { text: it.label }));
+    });
+  }
+
+  /* ------------------------------ colours --------------------------------- */
+  function parseColor(str) {
+    var s = String(str).trim(), m;
+    if (s[0] === '#') {
+      if (s.length === 4) s = '#' + s[1] + s[1] + s[2] + s[2] + s[3] + s[3];
+      return [parseInt(s.slice(1, 3), 16), parseInt(s.slice(3, 5), 16), parseInt(s.slice(5, 7), 16)];
+    }
+    m = s.match(/(\d+(\.\d+)?)/g);
+    return m && m.length >= 3 ? [+m[0], +m[1], +m[2]] : [128, 128, 128];
+  }
+  function cssColor(str) {              // 'var(--s1)' or a plain colour -> [r, g, b]
+    var m = /^var\((--[\w-]+)\)$/.exec(String(str).trim());
+    return parseColor(m ? getComputedStyle(document.documentElement).getPropertyValue(m[1]) : str);
+  }
+  function ramp(v, c) {                 // three-stop ramp
+    var a = v < 0.5 ? c[0] : c[1], b = v < 0.5 ? c[1] : c[2], t = v < 0.5 ? v * 2 : (v - 0.5) * 2;
+    return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+  }
+  function heatColors() { return [cssColor('var(--heat0)'), cssColor('var(--heat1)'), cssColor('var(--heat2)')]; }   // sequential, one hue
+  function divColors() { return [cssColor('var(--div0)'), cssColor('var(--divm)'), cssColor('var(--div1)')]; }      // two hues, neutral middle
+
+  /* ------------------------------ field heat map -------------------------- */
+  /* fm from DFB.fieldMap, drawn to scale with the material outlines.
+     opt: {tiles (repeat the computed span), maxW, maxH, rows (values instead of fm.rows), div (values in -1..1, diverging colours)} */
+  function heatmap(canvas, fm, opt) {
+    opt = opt || {};
+    var cols = opt.div ? divColors() : heatColors(), ink = cssColor('var(--ink)');
+    var tiles = opt.tiles || 1, cell = fm.cell, L = cell.Lambda, span = fm.xmax != null ? fm.xmax - fm.xmin : L, xL = -span / 2;
+    var wNm = tiles * span, hNm = fm.zmax - fm.zmin, rows = opt.rows || fm.rows;
+    var avail = Math.max(200, Math.floor((canvas.parentNode && canvas.parentNode.clientWidth) || 520));
+    var cssW = Math.min(opt.maxW || 620, avail), sc = cssW / wNm, cssH = hNm * sc, maxH = opt.maxH || 300;
+    if (cssH > maxH) { sc = maxH / hNm; cssH = maxH; cssW = wNm * sc; }
+    cssW = Math.round(cssW); cssH = Math.round(cssH);
+    var dpr = Math.min(2, window.devicePixelRatio || 1);
+    canvas.width = Math.round(cssW * dpr); canvas.height = Math.round(cssH * dpr);
+    canvas.style.width = cssW + 'px'; canvas.style.height = cssH + 'px';
+    var ctx = canvas.getContext('2d'), off = document.createElement('canvas'), i, j, t, k, p;
+    off.width = fm.nx; off.height = fm.nz;
+    var octx = off.getContext('2d'), img = octx.createImageData(fm.nx, fm.nz);
+    for (i = 0; i < fm.nz; i++) {
+      var row = rows[i], o = (fm.nz - 1 - i) * fm.nx * 4;
+      for (j = 0; j < fm.nx; j++) {
+        var u = opt.div ? 0.5 + 0.5 * Math.max(-1, Math.min(1, row[j])) : Math.max(0, Math.min(1, row[j])), c = ramp(u, cols);
+        img.data[o + 4 * j] = c[0]; img.data[o + 4 * j + 1] = c[1]; img.data[o + 4 * j + 2] = c[2]; img.data[o + 4 * j + 3] = 255;
+      }
+    }
+    octx.putImageData(img, 0, 0);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.imageSmoothingEnabled = true;
+    for (t = 0; t < tiles; t++) ctx.drawImage(off, 0, 0, fm.nx, fm.nz, t * span * sc * dpr, 0, span * sc * dpr, cssH * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    function X(x) { return (x - xL) * sc; }
+    function Z(z) { return (fm.zmax - z) * sc; }
+    ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(' + ink[0] + ',' + ink[1] + ',' + ink[2] + ',0.55)';
+    var hw = cell.duty * L / 2, xR = xL + wNm, p0 = Math.ceil((xL - L / 2) / L - 1e-9), p1 = Math.floor((xR + L / 2) / L + 1e-9);
+    for (p = p0; p <= p1; p++) {
+      var xc = p * L;
+      ctx.beginPath();
+      ctx.moveTo(X(xc - L / 2), Z(0));
+      if (cell.d > 0 && hw > 0) { ctx.lineTo(X(xc - hw), Z(0)); ctx.lineTo(X(xc - hw), Z(cell.d)); ctx.lineTo(X(xc + hw), Z(cell.d)); ctx.lineTo(X(xc + hw), Z(0)); }
+      ctx.lineTo(X(xc + L / 2), Z(0));
+      ctx.stroke();
+      if (cell.fill < 1 && cell.d > 0 && hw > 0) {                    // empty part of the groove
+        ctx.beginPath(); ctx.moveTo(X(xc + hw), Z(cell.d)); ctx.lineTo(X(xc + L - hw), Z(cell.d));
+        if (cell.fill > 0) { ctx.moveTo(X(xc + hw), Z(cell.fill * cell.d)); ctx.lineTo(X(xc + L - hw), Z(cell.fill * cell.d)); }
+        ctx.stroke();
+      }
+    }
+    for (k = 0; k < cell.ifs.length; k++) {
+      ctx.beginPath();
+      ifPoints(cell, k, xL, xR).forEach(function (q, n) { if (n) ctx.lineTo(X(q[0]), Z(q[1])); else ctx.moveTo(X(q[0]), Z(q[1])); });
+      ctx.stroke();
+    }
+    return { w: cssW, h: cssH, scale: sc };
+  }
+
+  /* ------------------------------ 2-D map --------------------------------- */
+  /* cfg: {title, x[], y[], rows[j][i] (row = one y; NaN = no data), mode:'seq'|'div'|'cat', scale:'lin'|'sqrt'|'log', vmin, vmax, vmid,
+           cats:[{name,color}] (mode 'cat': the values are indices), xLabel, yLabel, xUnit, yUnit, vLabel, vUnit, vFmt, xFmt, yFmt,
+           h, equal (same scale on both axes), smooth, lines:[{name,color,dash,pts:[[x,y]]}], segs:[{name,color,dash,list:[[x1,y1,x2,y2]]}],
+           marks:[{x,y,name,color}], circles:[{r,dash}], pick:{i,j}, onPick(i,j), tip(i,j) -> [[label, text]], copy:false, note} */
+  function map2d(host, cfg) {
+    host.__map = cfg; host.classList.add('map2d'); host.textContent = '';
+    if (cfg.title) host.appendChild(H('h3', { class: 'chart-title' }, rich(cfg.title)));
+    var Xv = cfg.x || [], Yv = cfg.y || [], nx = Xv.length, ny = Yv.length, rows = cfg.rows || [], i, j;
+    var mode = cfg.mode || 'seq', lo = Infinity, hi = -Infinity;
+    if (nx >= 2 && ny >= 2 && rows.length === ny) {
+      for (j = 0; j < ny; j++) for (i = 0; i < nx; i++) { var v0 = rows[j][i]; if (isFinite(v0)) { if (v0 < lo) lo = v0; if (v0 > hi) hi = v0; } }
+    }
+    if (!(hi >= lo)) { host.appendChild(H('p', { class: 'empty', text: cfg.empty || '표시할 데이터가 없습니다.' })); return; }
+    var vmin = cfg.vmin != null ? cfg.vmin : lo, vmax = cfg.vmax != null ? cfg.vmax : hi, scale = cfg.scale || 'lin', mid = cfg.vmid || 0, amp = 1;
+    if (mode === 'div') amp = Math.max(Math.abs(vmax - mid), Math.abs(vmin - mid)) || 1;
+    if (mode === 'seq' && scale === 'log') { if (!(vmax > 0)) scale = 'lin'; else vmin = Math.max(vmin, vmax / Math.pow(10, cfg.decades || 3)); }
+    if (!(vmax > vmin)) vmax = vmin + (Math.abs(vmin) * 1e-6 || 1);
+    function norm(v) {
+      if (mode === 'div') return 0.5 + 0.5 * Math.max(-1, Math.min(1, (v - mid) / amp));
+      var t;
+      if (scale === 'log') t = v > 0 ? Math.log(v / vmin) / Math.log(vmax / vmin) : 0;
+      else { t = (v - vmin) / (vmax - vmin); if (scale === 'sqrt') t = Math.sqrt(Math.max(0, t)); }
+      return Math.max(0, Math.min(1, t));
+    }
+    var cols = mode === 'div' ? divColors() : heatColors(), catCols = (cfg.cats || []).map(function (c) { return cssColor(c.color); });
+    var xFmt = cfg.xFmt || autoFmt, yFmt = cfg.yFmt || autoFmt, vFmt = cfg.vFmt || autoFmt;
+
+    var leg = [];
+    if (mode === 'cat') cfg.cats.forEach(function (c) { leg.push({ name: c.name, color: c.color, box: true }); });
+    (cfg.lines || []).concat(cfg.segs || []).forEach(function (l) { if (l.name && !leg.some(function (q) { return q.name === l.name; })) leg.push({ name: l.name, color: l.color, dash: l.dash }); });
+    (cfg.marks || []).forEach(function (mk) { if (mk.name && !leg.some(function (q) { return q.name === mk.name; })) leg.push({ name: mk.name, color: mk.color, dot: true }); });
+    if (leg.length) {
+      var lg = H('div', { class: 'legend' });
+      leg.forEach(function (l) { lg.appendChild(H('span', { class: 'lg' }, [H('span', { class: 'sw' + (l.dot ? ' dot' : '') + (l.dash ? ' dash' : '') + (l.box ? ' box' : ''), css: { color: l.color } }), l.name])); });
+      host.appendChild(lg);
+    }
+
+    var W = Math.max(260, Math.floor(host.clientWidth || 560)), m = { l: 62, r: 14, t: 8, b: 42 };
+    var dx = (Xv[nx - 1] - Xv[0]) / (nx - 1), dy = (Yv[ny - 1] - Yv[0]) / (ny - 1);
+    var x0 = Xv[0] - dx / 2, x1 = Xv[nx - 1] + dx / 2, y0 = Yv[0] - dy / 2, y1 = Yv[ny - 1] + dy / 2;
+    var pw = Math.min(W - m.l - m.r, cfg.maxW || 900), ph = cfg.h || 310;
+    if (cfg.equal) { ph = pw * (y1 - y0) / (x1 - x0); var mh = cfg.maxH || 420; if (ph > mh) { ph = mh; pw = ph * (x1 - x0) / (y1 - y0); } }
+    pw = Math.round(pw); ph = Math.round(ph);
+    var Wt = m.l + pw + m.r, Ht = m.t + ph + m.b;
+    function px(x) { return m.l + (x - x0) / (x1 - x0) * pw; }
+    function py(y) { return m.t + (1 - (y - y0) / (y1 - y0)) * ph; }
+
+    var wrap = H('div', { class: 'mapwrap', tabindex: '0', role: 'group', 'aria-label': plain(cfg.aria || cfg.title || '2차원 지도') + (cfg.onPick ? '. 화살표 키로 이동하고 Enter로 고릅니다.' : ''), css: { width: Wt + 'px', height: Ht + 'px' } });
+    var cv = H('canvas', { 'aria-hidden': 'true', css: { left: m.l + 'px', top: m.t + 'px', width: pw + 'px', height: ph + 'px' } });
+    var dpr = Math.min(2, window.devicePixelRatio || 1);
+    cv.width = Math.round(pw * dpr); cv.height = Math.round(ph * dpr);
+    var off = document.createElement('canvas'); off.width = nx; off.height = ny;
+    var octx = off.getContext('2d'), img = octx.createImageData(nx, ny);
+    for (j = 0; j < ny; j++) {
+      var o = (ny - 1 - j) * nx * 4;
+      for (i = 0; i < nx; i++) {
+        var v = rows[j][i], c = !isFinite(v) ? null : mode === 'cat' ? catCols[v] : ramp(norm(v), cols);
+        if (c) { img.data[o + 4 * i] = c[0]; img.data[o + 4 * i + 1] = c[1]; img.data[o + 4 * i + 2] = c[2]; img.data[o + 4 * i + 3] = 255; }
+      }
+    }
+    octx.putImageData(img, 0, 0);
+    var ctx = cv.getContext('2d');
+    ctx.imageSmoothingEnabled = cfg.smooth != null ? !!cfg.smooth : (mode !== 'cat' && nx * ny > 1200);
+    ctx.drawImage(off, 0, 0, nx, ny, 0, 0, cv.width, cv.height);
+    wrap.appendChild(cv);
+
+    var svg = S('svg', { width: Wt, height: Ht, viewBox: '0 0 ' + Wt + ' ' + Ht, 'aria-hidden': 'true' });
+    var clipId = 'mclip' + (++uid), defs = S('defs'), cp = S('clipPath', { id: clipId });
+    cp.appendChild(S('rect', { x: m.l, y: m.t, width: pw, height: ph }));
+    defs.appendChild(cp); svg.appendChild(defs);
+    var xstep = niceStep(x1 - x0, Math.max(2, Math.floor(pw / 84))), ystep = niceStep(y1 - y0, Math.max(2, Math.floor(ph / 46)));
+    var xd = decimals(xstep), yd = decimals(ystep);
+    tickList(x0, x1, xstep).forEach(function (t) {
+      svg.appendChild(S('line', { x1: px(t), x2: px(t), y1: m.t + ph, y2: m.t + ph + 4, class: 'axis' }));
+      svg.appendChild(S('text', { x: px(t), y: m.t + ph + 16, 'text-anchor': 'middle', class: 'num' }, numText(t, xd)));
+    });
+    tickList(y0, y1, ystep).forEach(function (t) {
+      svg.appendChild(S('line', { x1: m.l - 4, x2: m.l, y1: py(t), y2: py(t), class: 'axis' }));
+      svg.appendChild(S('text', { x: m.l - 7, y: py(t) + 4, 'text-anchor': 'end', class: 'num' }, numText(t, yd)));
+    });
+    svg.appendChild(S('rect', { x: m.l, y: m.t, width: pw, height: ph, fill: 'none', class: 'axis' }));
+    svg.appendChild(S('text', { x: m.l + pw / 2, y: Ht - 6, 'text-anchor': 'middle', class: 'lab' }, plain(cfg.xLabel || '') + (cfg.xUnit ? ' (' + cfg.xUnit + ')' : '')));
+    svg.appendChild(S('text', { x: 13, y: m.t + ph / 2, 'text-anchor': 'middle', class: 'lab', transform: 'rotate(-90 13 ' + (m.t + ph / 2) + ')' }, plain(cfg.yLabel || '') + (cfg.yUnit ? ' (' + cfg.yUnit + ')' : '')));
+    var g = S('g', { 'clip-path': 'url(#' + clipId + ')' });
+    (cfg.circles || []).forEach(function (cc) {
+      g.appendChild(S('ellipse', { cx: px(0), cy: py(0), rx: cc.r / (x1 - x0) * pw, ry: cc.r / (y1 - y0) * ph, fill: 'none', class: 'mline', 'stroke-dasharray': cc.dash ? '4 3' : null, css: { stroke: 'var(--ink2)' } }));
+    });
+    (cfg.lines || []).forEach(function (l) {
+      var d = '', pen = false;
+      l.pts.forEach(function (p) {
+        if (!isFinite(p[0]) || !isFinite(p[1])) { pen = false; return; }
+        d += (pen ? 'L' : 'M') + px(p[0]).toFixed(1) + ' ' + py(p[1]).toFixed(1); pen = true;
+      });
+      if (!d) return;
+      g.appendChild(S('path', { d: d, fill: 'none', class: 'mhalo' }));
+      g.appendChild(S('path', { d: d, fill: 'none', class: 'mline', 'stroke-dasharray': l.dash ? '5 4' : null, css: { stroke: l.color } }));
+    });
+    (cfg.segs || []).forEach(function (sg) {
+      var d = sg.list.map(function (q) { return 'M' + px(q[0]).toFixed(1) + ' ' + py(q[1]).toFixed(1) + 'L' + px(q[2]).toFixed(1) + ' ' + py(q[3]).toFixed(1); }).join('');
+      if (!d) return;
+      g.appendChild(S('path', { d: d, fill: 'none', class: 'mhalo' }));
+      g.appendChild(S('path', { d: d, fill: 'none', class: 'mline', 'stroke-dasharray': sg.dash ? '5 4' : null, css: { stroke: sg.color } }));
+    });
+    (cfg.marks || []).forEach(function (mk) {
+      if (!isFinite(mk.x) || !isFinite(mk.y)) return;
+      g.appendChild(S('circle', { cx: px(mk.x), cy: py(mk.y), r: 5, class: 'ring', css: { fill: mk.color } }));
+    });
+    var pickG = S('g'), hov = S('g', { css: { display: 'none' } });
+    var hx = S('line', { y1: m.t, y2: m.t + ph, class: 'cross' }), hy = S('line', { x1: m.l, x2: m.l + pw, class: 'cross' });
+    hov.appendChild(hx); hov.appendChild(hy);
+    g.appendChild(pickG); g.appendChild(hov); svg.appendChild(g);
+    wrap.appendChild(svg);
+    var tip = H('div', { class: 'tip' });
+    wrap.appendChild(tip);
+    host.appendChild(wrap);
+
+    function drawPick() {
+      pickG.textContent = '';
+      var p = cfg.pick;
+      if (!p || p.i >= nx || p.j >= ny) return;
+      var cw = pw / nx, chh = ph / ny;
+      if (cw >= 7 && chh >= 7) {
+        pickG.appendChild(S('rect', { x: px(Xv[p.i]) - cw / 2, y: py(Yv[p.j]) - chh / 2, width: cw, height: chh, fill: 'none', class: 'mpick' }));
+      } else {
+        pickG.appendChild(S('line', { x1: px(Xv[p.i]), x2: px(Xv[p.i]), y1: m.t, y2: m.t + ph, class: 'mpick' }));
+        pickG.appendChild(S('line', { x1: m.l, x2: m.l + pw, y1: py(Yv[p.j]), y2: py(Yv[p.j]), class: 'mpick' }));
+      }
+    }
+    drawPick();
+    function show(p) {
+      var v = rows[p.j][p.i], cxp = px(Xv[p.i]), cyp = py(Yv[p.j]);
+      hov.style.display = '';
+      hx.setAttribute('x1', cxp); hx.setAttribute('x2', cxp); hy.setAttribute('y1', cyp); hy.setAttribute('y2', cyp);
+      tip.textContent = '';
+      tip.appendChild(H('div', { class: 'h', text: plain(cfg.xLabel || 'x') + ' ' + xFmt(Xv[p.i]) + (cfg.xUnit ? ' ' + cfg.xUnit : '') + ' · ' + plain(cfg.yLabel || 'y') + ' ' + yFmt(Yv[p.j]) + (cfg.yUnit ? ' ' + cfg.yUnit : '') }));
+      var list = [[plain(cfg.vLabel || '값'), !isFinite(v) ? '해 없음' : mode === 'cat' ? cfg.cats[v].name : vFmt(v) + (cfg.vUnit ? ' ' + cfg.vUnit : '')]];
+      if (cfg.tip) list = list.concat(cfg.tip(p.i, p.j) || []);
+      list.forEach(function (r) { tip.appendChild(H('div', { class: 'r' }, [H('span', { text: r[0] }), H('b', { text: r[1] })])); });
+      tip.style.display = 'block';
+      var tw = tip.offsetWidth, th = tip.offsetHeight, tx = cxp + 14, ty = cyp - th - 10;
+      if (tx + tw > Wt) tx = cxp - tw - 14;
+      if (tx < 0) tx = 0;
+      if (ty < 0) ty = cyp + 14;
+      tip.style.left = tx + 'px'; tip.style.top = ty + 'px';
+    }
+    function hide() { hov.style.display = 'none'; tip.style.display = 'none'; }
+    function cellAt(evt) {
+      var r = wrap.getBoundingClientRect(), fx = (evt.clientX - r.left - m.l) / pw, fy = 1 - (evt.clientY - r.top - m.t) / ph;
+      if (fx < 0 || fx > 1 || fy < 0 || fy > 1) return null;
+      return { i: Math.min(nx - 1, Math.floor(fx * nx)), j: Math.min(ny - 1, Math.floor(fy * ny)) };
+    }
+    var kb = null;
+    function choose(p) { if (!cfg.onPick) return; cfg.pick = p; drawPick(); cfg.onPick(p.i, p.j); }
+    wrap.addEventListener('mousemove', function (e) { var p = cellAt(e); if (p) show(p); else hide(); });
+    wrap.addEventListener('mouseleave', hide);
+    wrap.addEventListener('blur', hide);
+    wrap.addEventListener('click', function (e) { var p = cellAt(e); if (p) { kb = p; choose(p); } });
+    wrap.addEventListener('keydown', function (e) {
+      var step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key];
+      if (!kb) kb = cfg.pick ? { i: cfg.pick.i, j: cfg.pick.j } : { i: Math.floor(nx / 2), j: Math.floor(ny / 2) };
+      if (step) { e.preventDefault(); kb = { i: Math.max(0, Math.min(nx - 1, kb.i + step[0])), j: Math.max(0, Math.min(ny - 1, kb.j + step[1])) }; show(kb); }
+      else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); show(kb); choose(kb); }
+      else if (e.key === 'Escape') hide();
+    });
+    if (cfg.onPick) wrap.classList.add('pickable');
+
+    var foot = H('div', { class: 'btnrow' });
+    if (mode !== 'cat') {
+      var note = scale === 'log' ? ' · 로그 눈금' : scale === 'sqrt' ? ' · 제곱근 눈금' : '';
+      foot.appendChild(H('div', { class: 'cbar' }, [
+        H('span', { class: 'num', text: vFmt(mode === 'div' ? mid - amp : vmin) }), H('i', { class: mode === 'div' ? 'div' : null }),
+        H('span', { class: 'num', text: vFmt(mode === 'div' ? mid + amp : vmax) }),
+        H('span', null, rich((cfg.vLabel || '') + (cfg.vUnit ? ' (' + cfg.vUnit + ')' : '') + note))
+      ]));
+    }
+    if (cfg.copy !== false) {
+      foot.appendChild(copyButton(function () {
+        return {
+          cols: [plain(cfg.yLabel || 'y') + ' \\ ' + plain(cfg.xLabel || 'x')].concat(Xv.map(function (q) { return String(+q.toPrecision(7)); })),
+          rows: Yv.map(function (q, jj) {
+            return [String(+q.toPrecision(7))].concat(Array.prototype.map.call(rows[jj], function (w) { return !isFinite(w) ? '' : mode === 'cat' ? cfg.cats[w].name : String(+(+w).toPrecision(6)); }));
+          })
+        };
+      }, '지도 데이터 복사'));
+    }
+    host.appendChild(foot);
+    if (cfg.note) host.appendChild(H('p', { class: 'hint', text: cfg.note }));
+  }
+
+  function redrawAll() {
+    var list = document.querySelectorAll('.chart'), i;
+    for (i = 0; i < list.length; i++) if (list[i].__cfg && list[i].offsetParent !== null) chart(list[i], list[i].__cfg);
+    list = document.querySelectorAll('.map2d');
+    for (i = 0; i < list.length; i++) if (list[i].__map && list[i].offsetParent !== null) map2d(list[i], list[i].__map);
+  }
+
+  root.UI = { S: S, H: H, rich: rich, plain: plain, chart: chart, redrawAll: redrawAll, makeTable: makeTable, tableView: tableView, toTSV: toTSV,
+    copyText: copyText, copyButton: copyButton, schematic: schematic, heatmap: heatmap, map2d: map2d, autoFmt: autoFmt, cssColor: cssColor };
+})(window);
+</script>
+<script>
+/* ==========================================================================
+ * Optical engine: real slab modes (slabF, slabModes: copied unchanged from the DFB simulator)
+ * + complex flat-film modes (new): disp, withIm, refine, solveFlat, profile
+ * Units: lengths nm, losses cm^-1. Time convention exp(-i w t): absorbing media have Im(eps) > 0.
+ * ========================================================================== */
+(function (root) {
+var PI = Math.PI, TWO_PI = 2 * Math.PI;
+function cx(re, im) { return { re: re, im: im || 0 }; }
+function cadd(a, b) { return { re: a.re + b.re, im: a.im + b.im }; }
+function csub(a, b) { return { re: a.re - b.re, im: a.im - b.im }; }
+function cmul(a, b) { return { re: a.re * b.re - a.im * b.im, im: a.re * b.im + a.im * b.re }; }
+function cdiv(a, b) { var d = b.re * b.re + b.im * b.im; return { re: (a.re * b.re + a.im * b.im) / d, im: (a.im * b.re - a.re * b.im) / d }; }
+function cscl(a, s) { return { re: a.re * s, im: a.im * s }; }
+function cabs(a) { return Math.hypot(a.re, a.im); }
+function csqrt(a) {
+  var r = Math.hypot(a.re, a.im);
+  if (r === 0) return { re: 0, im: 0 };
+  var t = Math.sqrt((r + Math.abs(a.re)) / 2), u = Math.abs(a.im) / (2 * t);
+  if (a.re >= 0) return { re: t, im: a.im >= 0 ? u : -u };
+  return { re: u, im: a.im >= 0 ? t : -t };
+}
+function slabF(layers, eS, eC, k0, pol, ne2) {
+  var b2 = ne2 * k0 * k0, gs = Math.sqrt(Math.max(0, b2 - k0 * k0 * eS)), gc = Math.sqrt(Math.max(0, b2 - k0 * k0 * eC));
+  var te = pol === 'TE', a = 1, b = te ? gs : gs / eS;
+  for (var i = 0; i < layers.length; i++) {
+    var Ly = layers[i], nf = te ? 1 : Ly.ex, p2 = te ? k0 * k0 * Ly.eT - b2 : Ly.ex * (k0 * k0 - b2 / Ly.ez);
+    var c, s;
+    if (p2 > 0) { var p = Math.sqrt(p2); c = Math.cos(p * Ly.t); s = Math.sin(p * Ly.t) / p; }
+    else { var q = Math.sqrt(-p2); c = Math.cosh(q * Ly.t); s = q > 1e-12 ? Math.sinh(q * Ly.t) / q : Ly.t; }
+    var a2 = a * c + nf * b * s, bb = -(p2 / nf) * a * s + b * c;
+    a = a2; b = bb;
+  }
+  return b + (te ? gc : gc / eC) * a;
+}
+function slabModes(layers, eS, eC, k0, pol, nScan) {
+  var lo = Math.max(eS, eC), hi = lo, i;
+  for (i = 0; i < layers.length; i++) { var e = pol === 'TE' ? layers[i].eT : layers[i].ez; if (e > hi) hi = e; }
+  if (hi <= lo * (1 + 1e-12)) return [];
+  var N = nScan || 400, roots = [], xp = hi - (hi - lo) * 1e-9, fp = slabF(layers, eS, eC, k0, pol, xp);
+  for (i = 1; i <= N; i++) {
+    var x = i === N ? lo + (hi - lo) * 1e-9 : hi - (hi - lo) * i / N, fx = slabF(layers, eS, eC, k0, pol, x);
+    if (fp === 0 || fp * fx < 0) {
+      var xa = xp, xb = x, fa = fp;
+      for (var it = 0; it < 70; it++) { var xm = 0.5 * (xa + xb), fm = slabF(layers, eS, eC, k0, pol, xm); if (fa * fm <= 0) xb = xm; else { xa = xm; fa = fm; } }
+      roots.push(0.5 * (xa + xb));
+    }
+    xp = x; fp = fx;
+  }
+  return roots.map(function (r) { return { ne2: r, neff: Math.sqrt(r) }; });
+}
+function ccos(z) { return { re: Math.cos(z.re) * Math.cosh(z.im), im: -Math.sin(z.re) * Math.sinh(z.im) }; }
+function csin(z) { return { re: Math.sin(z.re) * Math.cosh(z.im), im: Math.cos(z.re) * Math.sinh(z.im) }; }
+function gam(k0, ne2, e) { var g = cscl(csqrt(csub(ne2, e)), k0); if (g.re < 0) g = cscl(g, -1); return g; }
+function disp(st, k0, pol, ne2) {
+  var te = pol === 'TE', gs = gam(k0, ne2, st.eS), gc = gam(k0, ne2, st.eC), U = cx(1), V = te ? gs : cdiv(gs, st.eS);
+  for (var i = 0; i < st.layers.length; i++) {
+    var Ly = st.layers[i], kz = cscl(csqrt(csub(Ly.e, ne2)), k0), arg = cscl(kz, Ly.t), c = ccos(arg), s = csin(arg);
+    var sk = cabs(kz) < 1e-14 ? cx(Ly.t) : cdiv(s, kz), ks = cmul(kz, s), U2, V2;
+    if (te) { U2 = cadd(cmul(c, U), cmul(sk, V)); V2 = csub(cmul(c, V), cmul(ks, U)); }
+    else { U2 = cadd(cmul(c, U), cmul(cmul(Ly.e, sk), V)); V2 = csub(cmul(c, V), cmul(cdiv(ks, Ly.e), U)); }
+    U = U2; V = V2;
+  }
+  return cadd(V, cmul(te ? gc : cdiv(gc, st.eC), U));
+}
+function withIm(st, scale, extra) {
+  return { eS: st.eS, eC: st.eC, layers: st.layers.map(function (L) {
+    var n = cx(L.n.re, scale * L.n.im + ((extra && extra[L.key]) || 0));
+    return { t: L.t, e: cmul(n, n), n: n, key: L.key, name: L.name, isP: L.isP };
+  }) };
+}
+function refine(st, k0, pol, x) {
+  var x0 = x, x1 = cadd(x, cx(1e-7 * x.re, 1e-9)), f0 = disp(st, k0, pol, cmul(x0, x0)), f1 = disp(st, k0, pol, cmul(x1, x1));
+  for (var it = 0; it < 80; it++) {
+    var den = csub(f1, f0);
+    if (cabs(den) === 0) return { x: x1, ok: cabs(csub(x1, x0)) < 1e-10 };
+    var dx = cmul(f1, cdiv(csub(x1, x0), den)), r = cabs(dx) / cabs(x1);
+    if (r > 0.01) dx = cscl(dx, 0.01 / r);
+    x0 = x1; f0 = f1; x1 = csub(x1, dx); f1 = disp(st, k0, pol, cmul(x1, x1));
+    if (cabs(dx) < 1e-13 * cabs(x1)) return { x: x1, ok: true };
+  }
+  return { x: x1, ok: false };
+}
+function solveFlat(st, pol, opt) {
+  opt = opt || {};
+  var lam = st.lam, k0 = TWO_PI / lam, i, r, steps = opt.steps || 8;
+  var real = st.layers.map(function (L) { var e0 = L.n.re * L.n.re; return { t: L.t, eT: e0, ex: e0, ez: e0 }; });
+  var roots = slabModes(real, st.eS.re, st.eC.re, k0, pol, 800);
+  if (!roots[0]) return { ok: false, msg: 'no guided mode' };
+  var x = cx(roots[0].neff), lossy = st.layers.some(function (L) { return L.n.im > 0; });
+  if (lossy) for (i = 1; i <= steps; i++) { r = refine(withIm(st, i / steps), k0, pol, x); if (!r.ok) return { ok: false, msg: 'no convergence at step ' + i }; x = r.x; }
+  var dk = 1e-5, out = { ok: true, pol: pol, neff: x, alpha: 2 * k0 * x.im * 1e7, layers: {} };
+  function gOf(key) { var ex = {}; ex[key] = dk; var q = refine(withIm(st, 1, ex), k0, pol, x); return q.ok ? (q.x.im - x.im) / dk : NaN; }
+  out.gammaP = gOf('P');
+  st.layers.forEach(function (L) {
+    if (L.isP) return;
+    var g = gOf(L.key);
+    out.layers[L.key] = { gamma: g, alpha: g * 4 * PI * L.n.im / lam * 1e7, k: L.n.im, n: L.n.re, t: L.t };
+  });
+  out.dg = out.gammaP > 0 ? out.alpha / out.gammaP : NaN;
+  return out;
+}
+/* convenience: build a stack from a simple description
+   desc: {lam, nSub, nTop, layers:[{key, n, k, t}] bottom->top, one of them key 'P'} */
+function build(desc) {
+  return {
+    lam: desc.lam, eS: cx(desc.nSub * desc.nSub), eC: cx(desc.nTop * desc.nTop),
+    layers: desc.layers.map(function (L) { var n = cx(L.n, L.k || 0); return { key: L.key, name: L.name || L.key, t: L.t, n: n, e: cmul(n, n), isP: L.key === 'P' }; })
+  };
+}
+/* TE |E_y|^2 through the stack: tails into substrate and cover, every layer sampled.
+   Returns {z:[], I:[], edges:[{z0,z1,name,key}]}; z = 0 at the substrate interface. */
+function profile(st, x, opt) {
+  opt = opt || {};
+  var k0 = TWO_PI / st.lam, ne2 = cmul(x, x), U = cx(1), V = gam(k0, ne2, st.eS), z = [], I = [], edges = [], z0 = 0, i, j;
+  var gs = gam(k0, ne2, st.eS), tail = Math.min(400, 2.5 / Math.max(gs.re, 1e-6));
+  for (j = 24; j >= 1; j--) { var zz = -tail * j / 24, a = Math.exp(2 * gs.re * zz); z.push(zz); I.push(a); }
+  var per = opt.per || 40;
+  for (i = 0; i < st.layers.length; i++) {
+    var L = st.layers[i], kz = cscl(csqrt(csub(L.e, ne2)), k0), ns = Math.max(6, Math.ceil(per * L.t / 100));
+    for (j = 0; j <= ns; j++) {
+      var t = L.t * j / ns, ar = cscl(kz, t), c = ccos(ar), s = csin(ar), sk = cabs(kz) < 1e-14 ? cx(t) : cdiv(s, kz);
+      var u = cadd(cmul(c, U), cmul(sk, V));
+      z.push(z0 + t); I.push(u.re * u.re + u.im * u.im);
+    }
+    edges.push({ z0: z0, z1: z0 + L.t, name: L.name, key: L.key });
+    var a2 = cscl(kz, L.t), c2 = ccos(a2), s2 = csin(a2), sk2 = cabs(kz) < 1e-14 ? cx(L.t) : cdiv(s2, kz), ks2 = cmul(kz, s2);
+    var U2 = cadd(cmul(c2, U), cmul(sk2, V)), V2 = csub(cmul(c2, V), cmul(ks2, U)); U = U2; V = V2;
+    z0 += L.t;
+  }
+  var gc = gam(k0, ne2, st.eC), Ut = U.re * U.re + U.im * U.im, tc = Math.min(400, 2.5 / Math.max(gc.re, 1e-6));
+  for (j = 1; j <= 24; j++) { z.push(z0 + tc * j / 24); I.push(Ut * Math.exp(-2 * gc.re * tc * j / 24)); }
+  var mx = 0; for (i = 0; i < I.length; i++) mx = Math.max(mx, I[i]);
+  for (i = 0; i < I.length; i++) I[i] /= mx;
+  return { z: z, I: I, edges: edges, zTop: z0 };
+}
+/* |E_y|^2 sampled at nz cell centres inside the perovskite (index 0 = substrate side) */
+function profileP(st, x, nz) {
+  var k0 = TWO_PI / st.lam, ne2 = cmul(x, x), U = cx(1), V = gam(k0, ne2, st.eS), out = null, i, j;
+  for (i = 0; i < st.layers.length; i++) {
+    var L = st.layers[i], kz = cscl(csqrt(csub(L.e, ne2)), k0);
+    if (L.isP) { out = []; for (j = 0; j < nz; j++) { var t = L.t * (j + 0.5) / nz, ar = cscl(kz, t), c = ccos(ar), s = csin(ar), sk = cabs(kz) < 1e-14 ? cx(t) : cdiv(s, kz), u = cadd(cmul(c, U), cmul(sk, V)); out.push(u.re * u.re + u.im * u.im); } }
+    var a = cscl(kz, L.t), c2 = ccos(a), s2 = csin(a), sk2 = cabs(kz) < 1e-14 ? cx(L.t) : cdiv(s2, kz), ks = cmul(kz, s2);
+    var U2 = cadd(cmul(c2, U), cmul(sk2, V)), V2 = csub(cmul(c2, V), cmul(ks, U)); U = U2; V = V2;
+  }
+  return out;
+}
+/* materials: Malitson SiO2 and Sellmeier PMMA / PS (copied from the DFB simulator) */
+function nSiO2(lam) {
+  var x = lam / 1000, x2 = x * x;
+  return Math.sqrt(1 + 0.6961663 * x2 / (x2 - 0.0684043 * 0.0684043) + 0.4079426 * x2 / (x2 - 0.1162414 * 0.1162414) + 0.8974794 * x2 / (x2 - 9.896161 * 9.896161));
+}
+function sellmeier(B, C, lam) { var x2 = lam * lam * 1e-6, s = 1; for (var i = 0; i < B.length; i++) s += B[i] * x2 / (x2 - C[i]); return Math.sqrt(s); }
+var SELL = { pmma: [[1.1819], [0.011313]], ps: [[1.4435], [0.020216]] };
+root.ENG = { cx: cx, solveFlat: solveFlat, build: build, profile: profile, profileP: profileP, nSiO2: nSiO2, sellmeier: sellmeier, SELL: SELL };
+})(window);
+
+</script>
+<script>
+/* ==========================================================================
+ * Carrier model (new): depth-resolved carriers, diffusion + ABC recombination,
+ * surface loss S at the PEDOT side (quenching), mode-weighted gain, ASE criterion.
+ * Ported line by line from carrier.py (the code behind the reports).
+ * z index 0 = substrate / PEDOT side of the perovskite, N-1 = air side.
+ * ========================================================================== */
+(function (root) {
+  'use strict';
+  var HC = 6.62607e-34 * 2.99792458e8;          // J m
+  var P0 = {
+    alpha_p: 2e5,      // cm^-1, perovskite at the pump wavelength (assumed)
+    D: 0.73,           // cm^2/s
+    k1: 1e7, k2: 1.1e-10, k3: 3e-29,
+    n_tr: 1.5e18,      // cm^-3
+    alpha0: 50,        // cm^-1, background loss + net gain needed for ASE
+    tau_w: 10e-12,     // s
+    R_top: 0.17, R_bot: 0.09, T_under: 0.88,
+    lam_p: 355,        // nm
+    dt: 0.05e-12, t_end: 60e-12
+  };
+
+  /* one run at photon fluence phi (cm^-2); true if the ASE criterion is met */
+  function simulate(phi, t_nm, w, gamma, g_need, S, p, pump, sigma, underT) {
+    var nz = w.length, dz = t_nm * 1e-7 / nz, a = p.alpha_p, i, n = new Float64Array(nz), c = new Float64Array(nz), sw = 0;
+    for (i = 0; i < nz; i++) sw += w[i];
+    for (i = 0; i < nz; i++) {
+      var z = (i + 0.5) * dz;
+      n[i] = pump === 'top' ? phi * (1 - p.R_top) * a * Math.exp(-a * (t_nm * 1e-7 - z))
+                            : phi * (1 - p.R_bot) * underT * a * Math.exp(-a * z);
+      c[i] = gamma * w[i] / sw;
+    }
+    var D = p.D, dt = p.dt, r = D * dt / (dz * dz);
+    var Seff = S > 0 ? S / (1 + S * dz / (2 * D)) : 0;
+    // tridiagonal (constant): sub = -r, sup = -r, diag = 1+2r, ends modified
+    var diag = new Float64Array(nz), cp = new Float64Array(nz), dp = new Float64Array(nz);
+    for (i = 0; i < nz; i++) diag[i] = 1 + 2 * r;
+    diag[0] = 1 + r + Seff * dt / dz; diag[nz - 1] = 1 + r;
+    var above = 0, t = 0, steps = Math.round(p.t_end / dt), k1 = p.k1, k2 = p.k2, k3 = p.k3, ntr = p.n_tr;
+    for (var s = 0; s < steps; s++) {
+      var G = 0;
+      for (i = 0; i < nz; i++) G += c[i] * (n[i] - ntr);
+      G *= sigma;
+      if (G >= g_need) { above += dt; if (above >= p.tau_w) return true; }
+      else if (t > 20e-12 || (above > 0 && t > 5e-12)) return false;
+      for (i = 0; i < nz; i++) n[i] = n[i] / (1 + dt * (k1 + k2 * n[i] + k3 * n[i] * n[i]));
+      // Thomas algorithm
+      cp[0] = -r / diag[0]; dp[0] = n[0] / diag[0];
+      for (i = 1; i < nz; i++) {
+        var m = diag[i] - (-r) * cp[i - 1];
+        cp[i] = i < nz - 1 ? -r / m : 0;
+        dp[i] = (n[i] - (-r) * dp[i - 1]) / m;
+      }
+      n[nz - 1] = dp[nz - 1];
+      for (i = nz - 2; i >= 0; i--) n[i] = dp[i] - cp[i] * n[i + 1];
+      t += dt;
+    }
+    return false;
+  }
+  /* threshold fluence in uJ/cm^2 (Infinity if none below hi) */
+  function threshold(t_nm, w, gamma, alpha_abs, S, p, pump, sigma, underT, lo, hi, iters) {
+    lo = lo || 0.5; hi = hi || 3e5; iters = iters || 17;
+    var hv = HC / (p.lam_p * 1e-9), g_need = alpha_abs + p.alpha0;
+    var f = function (uj) { return simulate(uj * 1e-6 / hv, t_nm, w, gamma, g_need, S, p, pump, sigma, underT == null ? 1 : underT); };
+    if (!f(hi)) return Infinity;
+    var llo = Math.log(lo), lhi = Math.log(hi);
+    for (var k = 0; k < iters; k++) { var m = 0.5 * (llo + lhi); if (f(Math.exp(m))) lhi = m; else llo = m; }
+    return Math.exp(lhi);
+  }
+  /* sigma such that the reference film (no absorber, no quenching) has threshold `target` uJ/cm^2 */
+  function calibSigma(t_nm, w, gamma, p, target, pump) {
+    var lo = Math.log(1e-18), hi = Math.log(1e-14);
+    for (var k = 0; k < 30; k++) {
+      var m = 0.5 * (lo + hi), F = threshold(t_nm, w, gamma, 0, 0, p, pump, Math.exp(m), 1);
+      if (F > target) lo = m; else hi = m;
+    }
+    return Math.exp(hi);
+  }
+  root.CARRIER = { P0: P0, simulate: simulate, threshold: threshold, calibSigma: calibSigma };
+})(window);
+
+</script>
+<script>
+/* ==========================================================================
+ * App: inputs, tabs and views.  Uses window.ENG (optics), window.CARRIER (carrier model), window.UI (charts).
+ * ========================================================================== */
+(function () {
+  'use strict';
+  var E = window.ENG, C = window.CARRIER, U = window.UI, H = U.H;
+  var STORE = 'pedot-ase-sim-v1', TAB_KEY = 'pedot-ase-sim-tab-v1';
+  function $(id) { return document.getElementById(id); }
+  function fx(v, d) { return isFinite(v) ? v.toFixed(d) : '–'; }
+  function sig(v, n) { if (!isFinite(v)) return v === Infinity ? '∞' : '–'; if (v === 0) return '0'; var a = Math.abs(v); return a >= 1e4 || a < 1e-3 ? v.toExponential(n - 1) : (+v.toPrecision(n)).toString(); }
+  function rnd(v) { return isFinite(v) ? Math.round(v).toString() : (v === Infinity ? '∞' : '–'); }
+  function sci(v) { return isFinite(v) ? v.toExponential(2).replace('e+', 'e') : '–'; }
+  function clone(o) { return JSON.parse(JSON.stringify(o)); }
+  function status(t) { $('status').textContent = t || ''; }
+  function later(fn) { setTimeout(fn, 30); }
+
+  /* ------------------------------ materials ------------------------------- */
+  /* n + ik at 555 and 790 nm (the values used in the reports); linear in between, held flat outside */
+  var MAT = {
+    CVD:  { name: 'CVD PEDOT', a: [1.45, 0.15], b: [1.30, 0.45], quench: 'cvd' },
+    PSS:  { name: 'PEDOT:PSS', a: [1.45, 0.02], b: [1.40, 0.05], quench: 'pss' },
+    ITO:  { name: 'ITO', a: [1.95, 0.008], b: [1.75, 0.012] },
+    sITO: { name: 'ITO (스퍼터)', a: [1.95, 0.025], b: [1.75, 0.035] },
+    PMMA: { name: 'PMMA', sell: 'pmma', spacer: true },
+    PS:   { name: '폴리스티렌', sell: 'ps', spacer: true },
+    SiO2: { name: 'SiO₂', silica: true, spacer: true },
+    TPBi: { name: 'TPBi', a: [1.75, 0], b: [1.70, 0] },
+    Ag:   { name: 'Ag', a: [0.13, 3.4], b: [0.15, 5.3] },
+    custom: { name: '직접 입력', a: [1.5, 0], b: [1.5, 0] }
+  };
+  var MAT_ORDER = ['CVD', 'PSS', 'ITO', 'sITO', 'PMMA', 'PS', 'SiO2', 'TPBi', 'Ag', 'custom'];
+  function nkAuto(mat, lam) {
+    var m = MAT[mat] || MAT.custom;
+    if (m.sell) return [E.sellmeier(E.SELL[m.sell][0], E.SELL[m.sell][1], lam), 0];
+    if (m.silica) return [E.nSiO2(lam), 0];
+    var f = Math.max(0, Math.min(1, (lam - 555) / 235));
+    return [m.a[0] + f * (m.b[0] - m.a[0]), m.a[1] + f * (m.b[1] - m.a[1])];
+  }
+  function nkOf(L, lam) { var a = nkAuto(L.mat, lam); return [L.n != null ? L.n : a[0], L.k != null ? L.k : a[1]]; }
+
+  /* ------------------------------ state ----------------------------------- */
+  var DEFAULT = {
+    preset: 'fa', lam: 555, nP: 2.25, tP: 150, nSub: 1.52, nTop: 1,
+    under: [{ mat: 'CVD', t: 45, n: null, k: null }], cover: [],
+    alphaWg: 0, alphaMat: 0,
+    car: { pump: 'top', S0cvd: 1e7, S0pss: 1e7, lq: 1, D: 0.73, k1: 1e7, k2: 1.1e-10, k3: 3e-29, ntr: 1.5e18, a0: 50, tw: 10, ap: 2e5, lp: 355, Rt: 0.17, Rb: 0.09, Tu: 0.88, Fref: 45 },
+    sr: { kC555: 0.15, kC790: 0.45, kP555: 0.02, kP790: 0.05, kI555: 0.008, tFA: 150, tMA: 250, tT: 50 }
+  };
+  var PRESET = { fa: { lam: 555, nP: 2.25, tP: 150, nSub: 1.52 }, ma: { lam: 790, nP: 2.5, tP: 250, nSub: 1.51 } };
+  var STACKS = {
+    cvd: { under: [['CVD', 45]], cover: [] },
+    cvdpmma: { under: [['CVD', 45], ['PMMA', 20]], cover: [] },
+    itocvd: { under: [['ITO', 150], ['CVD', 41]], cover: [['TPBi', 50]] },
+    itopss: { under: [['ITO', 150], ['PSS', 34]], cover: [['TPBi', 50]] },
+    bare: { under: [], cover: [] }
+  };
+  var S;
+  function load() {
+    var s = null;
+    try { s = JSON.parse(localStorage.getItem(STORE) || 'null'); } catch (e) { s = null; }
+    S = merge(clone(DEFAULT), s || {});
+  }
+  function merge(base, o) {
+    for (var k in o) {
+      if (!(k in base)) continue;
+      if (base[k] && typeof base[k] === 'object' && !Array.isArray(base[k])) merge(base[k], o[k] || {});
+      else base[k] = o[k];
+    }
+    return base;
+  }
+  function save() { try { localStorage.setItem(STORE, JSON.stringify(S)); } catch (e) { /* storage can be unavailable */ } }
+
+  /* ------------------------------ stack ----------------------------------- */
+  function layerName(L, side, i) { return (side === 'U' ? '하부 ' : '커버 ') + (i + 1) + ' · ' + MAT[L.mat].name; }
+  /* desc for ENG.build; s = state-like object; opt.kScale(L) -> factor on k, opt.edit(list) */
+  function buildDesc(s, opt) {
+    opt = opt || {};
+    var lam = s.lam, layers = [];
+    s.under.forEach(function (L, i) { if (!(L.t > 0)) return; var nk = nkOf(L, lam); layers.push({ key: 'U' + i, name: layerName(L, 'U', i), n: nk[0], k: nk[1] * (opt.kScale ? opt.kScale(L) : 1), t: L.t, mat: L.mat }); });
+    layers.push({ key: 'P', name: '페로브스카이트', n: s.nP, k: 0, t: s.tP });
+    s.cover.forEach(function (L, i) { if (!(L.t > 0)) return; var nk = nkOf(L, lam); layers.push({ key: 'C' + i, name: layerName(L, 'C', i), n: nk[0], k: nk[1] * (opt.kScale ? opt.kScale(L) : 1), t: L.t, mat: L.mat }); });
+    return { lam: lam, nSub: s.nSub, nTop: s.nTop, layers: layers };
+  }
+  function solveState(s, pol, opt) {
+    var d = buildDesc(s, opt), st = E.build(d);
+    var steps = d.layers.some(function (L) { return L.k > 1; }) ? 40 : 8;
+    var r = E.solveFlat(st, pol || 'TE', { steps: steps });
+    r.st = st; r.desc = d;
+    if (r.ok) r.dg = r.alpha / r.gammaP;
+    return r;
+  }
+  /* quenching velocity at the bottom interface of the perovskite for state s */
+  function quenchS(s) {
+    var sp = 0, c = S.car;
+    for (var i = s.under.length - 1; i >= 0; i--) {
+      var L = s.under[i]; if (!(L.t > 0)) continue;
+      var m = MAT[L.mat];
+      if (m.quench) { var S0 = m.quench === 'cvd' ? c.S0cvd : c.S0pss; return { S: S0 * Math.exp(-sp / Math.max(c.lq, 1e-3)), layer: i, spacer: sp }; }
+      if (m.spacer) { sp += L.t; continue; }
+      return { S: 0, layer: -1, spacer: sp };
+    }
+    return { S: 0, layer: -1, spacer: sp };
+  }
+
+  /* ------------------------------ inputs ---------------------------------- */
+  var SIMPLE = ['lam', 'nP', 'tP', 'nSub', 'nTop', 'alphaWg', 'alphaMat'];
+  var CAR = { pump: 'pump', S0cvd: 'cS0cvd', S0pss: 'cS0pss', lq: 'cLq', D: 'cD', k1: 'cK1', k2: 'cK2', k3: 'cK3', ntr: 'cNtr', a0: 'cA0', tw: 'cTw', ap: 'cAp', lp: 'cLp', Rt: 'cRt', Rb: 'cRb', Tu: 'cTu', Fref: 'cFref' };
+  var SR = { kC555: 'srkC555', kC790: 'srkC790', kP555: 'srkP555', kP790: 'srkP790', kI555: 'srkI555', tFA: 'srtFA', tMA: 'srtMA', tT: 'srtT' };
+  function numOf(id, d) { var v = parseFloat(String($(id).value).replace(/\s/g, '')); return isFinite(v) ? v : d; }
+  function fillInputs() {
+    $('preset').value = S.preset;
+    SIMPLE.forEach(function (k) { $(k).value = S[k]; });
+    for (var k in CAR) $(CAR[k]).value = k === 'pump' ? S.car.pump : (Math.abs(S.car[k]) >= 1e5 || (Math.abs(S.car[k]) < 1e-3 && S.car[k] !== 0) ? sci(S.car[k]) : S.car[k]);
+    for (var j in SR) $(SR[j]).value = S.sr[j];
+    renderLayers();
+  }
+  function readInputs() {
+    S.preset = $('preset').value;
+    SIMPLE.forEach(function (k) { S[k] = numOf(k, S[k]); });
+    for (var k in CAR) S.car[k] = k === 'pump' ? $(CAR[k]).value : numOf(CAR[k], S.car[k]);
+    for (var j in SR) S.sr[j] = numOf(SR[j], S.sr[j]);
+  }
+
+  function renderLayers() {
+    ['U', 'C'].forEach(function (side) {
+      var list = side === 'U' ? S.under : S.cover, host = $(side === 'U' ? 'underList' : 'coverList');
+      host.textContent = '';
+      if (!list.length) host.appendChild(H('p', { class: 'hint', text: side === 'U' ? '없음 (기판 바로 위에 페로브스카이트)' : '없음 (페로브스카이트 위는 맨 위 매질)' }));
+      list.forEach(function (L, i) {
+        var nk = nkOf(L, S.lam), auto = nkAuto(L.mat, S.lam);
+        var sel = H('select', { 'aria-label': '재료' });
+        MAT_ORDER.forEach(function (m) { sel.appendChild(H('option', { value: m, text: MAT[m].name })); });
+        sel.value = L.mat;
+        sel.addEventListener('change', function () { L.mat = sel.value; L.n = null; L.k = null; changed(true); });
+        var del = H('button', { class: 'btn small', type: 'button', text: '삭제' });
+        del.addEventListener('click', function () { list.splice(i, 1); changed(true); });
+        var t = H('input', { type: 'number', step: '1', min: '0', value: L.t });
+        t.addEventListener('input', function () { var v = parseFloat(t.value); if (isFinite(v) && v >= 0) { L.t = v; changed(false); } });
+        var n = H('input', { type: 'number', step: '0.01', value: +nk[0].toFixed(4) });
+        n.addEventListener('input', function () { var v = parseFloat(n.value); if (isFinite(v) && v > 0) { L.n = v; changed(false); } });
+        var k = H('input', { type: 'number', step: '0.005', min: '0', value: +nk[1].toFixed(4) });
+        k.addEventListener('input', function () { var v = parseFloat(k.value); if (isFinite(v) && v >= 0) { L.k = v; changed(false); } });
+        var reset = H('button', { class: 'btn small', type: 'button', text: '자동', title: '재료와 파장의 기본값으로' });
+        reset.addEventListener('click', function () { L.n = null; L.k = null; changed(true); });
+        var over = (L.n != null || L.k != null) ? ' · 직접 고친 값' : '';
+        host.appendChild(H('div', { class: 'sec' }, [
+          H('div', { class: 'sec-h' }, [H('h3', { text: (side === 'U' ? '하부 ' : '커버 ') + (i + 1) }), H('span', { class: 'sub', text: '자동 ' + auto[0].toFixed(3) + ' + ' + auto[1].toFixed(3) + 'i' + over }), del]),
+          H('div', { class: 'sec-g' }, [
+            H('div', { class: 'f2' }, [H('label', { text: '재료' }), sel]),
+            H('div', { class: 'f2' }, [H('label', { text: '두께 (nm)' }), t]),
+            H('div', { class: 'f2' }, [H('label', { text: 'n' }), n]),
+            H('div', { class: 'f2' }, [H('label', { text: 'k' }), H('div', { class: 'inp' }, [k, reset])])
+          ])
+        ]));
+      });
+    });
+    drawStack();
+    layerSelects();
+  }
+  function drawStack() {
+    var host = $('stackPic'); host.textContent = '';
+    var items = [{ name: '맨 위 (n ' + S.nTop + ')', t: 0, cls: 'air' }];
+    S.cover.slice().reverse().forEach(function (L) { items.push({ name: MAT[L.mat].name + ' ' + L.t + ' nm', t: L.t, cls: 'lay', mat: L.mat }); });
+    items.push({ name: '페로브스카이트 ' + S.tP + ' nm', t: S.tP, cls: 'pvk' });
+    S.under.slice().reverse().forEach(function (L) { items.push({ name: MAT[L.mat].name + ' ' + L.t + ' nm', t: L.t, cls: 'lay', mat: L.mat }); });
+    items.push({ name: '기판 (n ' + S.nSub + ')', t: 0, cls: 'sub' });
+    var W = 300, y = 0, svg = U.S('svg', { viewBox: '0 0 ' + W + ' 10', width: '100%', role: 'img', 'aria-label': '층 구조 단면' });
+    var colors = { air: 'var(--air)', pvk: 'var(--pvk)', sub: 'var(--sio2)' };
+    items.forEach(function (it) {
+      var h = it.cls === 'air' || it.cls === 'sub' ? 18 : Math.max(16, Math.min(70, Math.sqrt(it.t) * 3.2));
+      var fill = colors[it.cls] || (MAT[it.mat] && MAT[it.mat].quench ? 'var(--s2)' : MAT[it.mat] && MAT[it.mat].spacer ? 'var(--cov1)' : 'var(--cov0)');
+      svg.appendChild(U.S('rect', { x: 0, y: y, width: W, height: h, css: { fill: fill, stroke: 'var(--line)' } }));
+      svg.appendChild(U.S('text', { x: 8, y: y + h / 2 + 4, css: { fill: it.cls === 'pvk' ? '#fff' : 'var(--ink)', 'font-size': '11px', 'font-family': 'var(--font-body)' } }, it.name));
+      y += h;
+    });
+    svg.setAttribute('viewBox', '0 0 ' + W + ' ' + y);
+    host.appendChild(H('figure', { class: 'schem-item' }, [svg, H('figcaption', { text: '단면 (두께는 개략). 주황: 흡수·quenching 층, 노랑: 스페이서' })]));
+  }
+
+  var timer = null;
+  function changed(rerender) {
+    readInputs(); save();
+    if (rerender) renderLayers(); else { drawStack(); }
+    clearTimeout(timer); timer = setTimeout(computeLoss, 120);
+  }
+
+  /* ------------------------------ loss tab -------------------------------- */
+  var lastTE = null;
+  function tile(k, v, unit, s, hero) {
+    return H('div', { class: 'tile' + (hero ? ' hero' : '') }, [H('div', { class: 'k' }, U.rich(k)), H('div', { class: 'v' }, [v, unit ? H('small', { text: unit }) : null]), s ? H('div', { class: 's' }, U.rich(s)) : null]);
+  }
+  function callout(kind, tag, text) { return H('div', { class: 'callout' + (kind ? ' ' + kind : '') }, [H('span', { class: 'tag' }, [H('span', { class: 'ic', text: kind === 'crit' ? '!' : 'i' }), tag]), H('span', { text: text })]); }
+  function computeLoss() {
+    var te = solveState(S, 'TE'), tm = solveState(S, 'TM');
+    lastTE = te;
+    var msgs = $('msgs'), tiles = $('tiles'); msgs.textContent = ''; tiles.textContent = '';
+    if (!te.ok) {
+      msgs.appendChild(callout('crit', '계산 불가', 'TE0 도파 모드를 찾지 못했습니다. 페로브스카이트가 차단 두께보다 얇거나, 주변 층의 굴절률이 페로브스카이트보다 높습니다. (' + (te.msg || '') + ')'));
+      $('layerTable').textContent = ''; $('profChart').textContent = '';
+      status(''); return;
+    }
+    var gth = (te.alpha + S.alphaWg) / te.gammaP + S.alphaMat;
+    var hasK = te.desc.layers.some(function (L) { return L.k > 0; });
+    if (!hasK) msgs.appendChild(callout('', '참고', '흡수하는 층(k > 0)이 없어서 흡수 손실이 0입니다. 하부층이나 커버층에 PEDOT 등을 넣어 보세요.'));
+    tiles.appendChild(tile('흡수 때문에 더 필요한 재료 이득 Δg (TE0)', rnd(te.dg), 'cm⁻¹', 'Δg = α_{abs} / Γ_{P}' + (tm.ok ? ' · TM0 ' + rnd(tm.dg) + ' cm⁻¹' : ''), true));
+    tiles.appendChild(tile('모드 흡수 손실 α_{abs} (TE0)', rnd(te.alpha), 'cm⁻¹', 'α_{abs} = 4πn″/λ' + (tm.ok ? ' · TM0 ' + rnd(tm.alpha) + ' cm⁻¹' : '')));
+    tiles.appendChild(tile('페로브스카이트 구속 Γ_{P}', fx(te.gammaP, 3), '', 'TE0' + (tm.ok ? ' · TM0 ' + fx(tm.gammaP, 3) : '')));
+    tiles.appendChild(tile('ASE에 필요한 재료 이득', rnd(gth), 'cm⁻¹', '(α_{abs} + α_{wg}) / Γ_{P} + 재료 손실'));
+    tiles.appendChild(tile('유효 굴절률 n_{eff} (TE0)', fx(te.neff.re, 4), '', '+ ' + te.neff.im.toExponential(3) + ' i'));
+    // layer table
+    var rows = [], raw = [];
+    te.desc.layers.forEach(function (L) {
+      var a = L.key === 'P' ? null : te.layers[L.key], b = tm.ok && L.key !== 'P' ? tm.layers[L.key] : null;
+      var gT = L.key === 'P' ? te.gammaP : a.gamma, gM = L.key === 'P' ? (tm.ok ? tm.gammaP : NaN) : (b ? b.gamma : NaN);
+      var aT = L.key === 'P' ? null : a.alpha, aM = L.key === 'P' || !b ? null : b.alpha;
+      rows.push([L.name, fx(L.t, 0), fx(L.n, 3), fx(L.k, 3), fx(gT, 4), aT == null ? '–' : rnd(aT), aT == null || !(te.alpha > 0) ? '–' : fx(100 * aT / te.alpha, 1), fx(gM, 4), aM == null ? '–' : rnd(aM)]);
+    });
+    rows.push(['합계 (복소 n_eff에서)', '', '', '', '', rnd(te.alpha), '', '', tm.ok ? rnd(tm.alpha) : '–']);
+    var tbl = { cols: ['층', '두께 (nm)', 'n', 'k', 'Γ (TE0)', 'α (TE0, cm⁻¹)', '손실 몫 (%)', 'Γ (TM0)', 'α (TM0, cm⁻¹)'], rows: rows };
+    var lt = $('layerTable'); lt.textContent = ''; lt.appendChild(U.makeTable(tbl)); lt.appendChild(H('div', { class: 'btnrow' }, [U.copyButton(tbl)]));
+    // profile
+    var pr = E.profile(te.st, te.neff), pts = pr.z.map(function (z, i) { return [z, pr.I[i]]; });
+    var bands = pr.edges.filter(function (e) { return e.key !== 'P'; }).map(function (e) { return { x0: e.z0, x1: e.z1, label: (e.z1 - e.z0) > 25 ? e.name.split(' · ')[1] : '' }; });
+    U.chart($('profChart'), { series: [{ name: 'TE0 |E|²', color: 'var(--s1)', pts: pts }], bands: bands, xLabel: '깊이', xUnit: 'nm', yLabel: '상대 세기', h: 240, yMax: 1.05 });
+    status('n_eff ' + fx(te.neff.re, 4) + ' · Δg ' + rnd(te.dg) + ' cm⁻¹');
+  }
+
+  /* ------------------------------ tabs ------------------------------------ */
+  var curTab = 'loss';
+  function showTab(name) {
+    var list = document.querySelectorAll('[data-tab]'), btns = document.querySelectorAll('#tabs [data-go]'), i, ok = false;
+    for (i = 0; i < btns.length; i++) if (btns[i].getAttribute('data-go') === name) ok = true;
+    if (!ok) name = 'loss';
+    curTab = name;
+    for (i = 0; i < list.length; i++) list[i].hidden = list[i].getAttribute('data-tab') !== name;
+    for (i = 0; i < btns.length; i++) { var on = btns[i].getAttribute('data-go') === name; btns[i].setAttribute('aria-selected', on ? 'true' : 'false'); btns[i].tabIndex = on ? 0 : -1; }
+    try { localStorage.setItem(TAB_KEY, name); } catch (e) { /* ignore */ }
+    U.redrawAll();
+    $('tabHelp').hidden = name === 'docs';
+  }
+  var HELP = { loss: 'u-loss', sweep: 'u-sweep', thr: 'u-thr', senior: 'u-senior', spec: 'u-spec', kest: 'u-kest', summary: 'u-summary' };
+  function jumpTo(id) { showTab('docs'); var el = $(id); if (el) setTimeout(function () { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 30); }
+
+  /* ------------------------------ layer selects (sweep, map, k) ----------- */
+  function layerSelects() {
+    var sv = $('swVar'), mx = $('mpX'), my = $('mpY'), ku = $('kuLayer');
+    var pv = sv.value, px = mx.value, py = my.value, pk = ku.value;
+    [sv, mx, my, ku].forEach(function (s) { s.textContent = ''; });
+    sv.appendChild(H('option', { value: 'tP', text: '페로브스카이트 두께' }));
+    mx.appendChild(H('option', { value: 'tP', text: '페로브스카이트 두께' }));
+    [['U', S.under], ['C', S.cover]].forEach(function (pair) {
+      pair[1].forEach(function (L, i) {
+        var nm = layerName(L, pair[0], i), id = pair[0] + i;
+        sv.appendChild(H('option', { value: id + ':t', text: nm + ' 두께' }));
+        sv.appendChild(H('option', { value: id + ':k', text: nm + ' k' }));
+        mx.appendChild(H('option', { value: id + ':t', text: nm + ' 두께' }));
+        my.appendChild(H('option', { value: id, text: nm }));
+        ku.appendChild(H('option', { value: id, text: nm }));
+      });
+    });
+    function keep(s, v) { for (var i = 0; i < s.options.length; i++) if (s.options[i].value === v) { s.value = v; return; } }
+    keep(sv, pv); keep(mx, px); keep(my, py); keep(ku, pk);
+    if (!sv.dataset.init) { var cv = firstOf('CVD'); if (cv) { keep(sv, cv + ':t'); } sv.dataset.init = '1'; }
+    if (!mx.dataset.init) { var sp = firstSpacer(); keep(mx, sp ? sp + ':t' : (firstOf('CVD') ? firstOf('CVD') + ':t' : 'tP')); mx.dataset.init = '1'; }
+    if (!my.dataset.init) { var c2 = firstOf('CVD'); if (c2) keep(my, c2); my.dataset.init = '1'; }
+    setSweepRange(); setMapRange();
+  }
+  function firstOf(mat) { for (var i = 0; i < S.under.length; i++) if (S.under[i].mat === mat) return 'U' + i; for (var j = 0; j < S.cover.length; j++) if (S.cover[j].mat === mat) return 'C' + j; return null; }
+  function firstSpacer() { for (var i = 0; i < S.under.length; i++) if (MAT[S.under[i].mat].spacer) return 'U' + i; return null; }
+  function layerRef(s, id) { return (id[0] === 'U' ? s.under : s.cover)[+id.slice(1)]; }
+  function setVar(s, v, x) {
+    if (v === 'tP') { s.tP = x; return; }
+    var p = v.split(':'), L = layerRef(s, p[0]);
+    if (!L) return;
+    if (p[1] === 't') L.t = x; else L.k = x;
+  }
+  function curVar(v) { if (v === 'tP') return S.tP; var p = v.split(':'), L = layerRef(S, p[0]); return p[1] === 't' ? L.t : nkOf(L, S.lam)[1]; }
+  function setSweepRange() {
+    var v = $('swVar').value; if (!v) return;
+    var isK = /:k$/.test(v), c = curVar(v);
+    $('swFrom').value = isK ? 0 : (v === 'tP' ? 50 : 0);
+    $('swTo').value = isK ? 0.4 : Math.max(100, Math.round(2 * c));
+  }
+  function setMapRange() { var v = $('mpX').value; if (!v) return; var c = curVar(v); $('mpX0').value = v === 'tP' ? 50 : 0; $('mpX1').value = Math.max(100, Math.round(2 * c)); }
+
+  /* ------------------------------ sweep ----------------------------------- */
+  function runSweep() {
+    var v = $('swVar').value, a = numOf('swFrom', 0), b = numOf('swTo', 100), n = Math.max(3, Math.min(301, Math.round(numOf('swN', 41))));
+    var isT = !/:k$/.test(v), cvd = firstOf('CVD'), lit = $('swLit').checked && isT && cvd && v.indexOf(cvd + ':') !== 0;
+    var ks = lit ? [0.05, 0.1, 0.15, 0.2, 0.3] : [null], cols = ['var(--s1)', 'var(--s2)', 'var(--s3)', 'var(--s4)', 'var(--ink2)'];
+    $('swMsg').textContent = '계산 중…';
+    later(function () {
+      var t0 = Date.now(), series = ks.map(function (kk, si) {
+        var pts = [];
+        for (var i = 0; i < n; i++) {
+          var x = a + (b - a) * i / (n - 1), s = clone(S);
+          setVar(s, v, x);
+          if (kk != null) layerRef(s, cvd).k = kk;
+          var r = solveState(s, 'TE');
+          if (r.ok && isFinite(r.dg)) pts.push([x, r.dg]);
+        }
+        return { name: kk == null ? '지금 값' : 'CVD k ' + kk, color: cols[si % cols.length], pts: pts };
+      });
+      var lab = $('swVar').options[$('swVar').selectedIndex].text;
+      U.chart($('swChart'), { series: series, xLabel: lab, xUnit: isT ? 'nm' : '', yLabel: 'Δg (TE0)', yUnit: 'cm⁻¹', h: 280, vlines: [{ x: curVar(v), label: '지금' }] });
+      $('swMsg').textContent = ((Date.now() - t0) / 1000).toFixed(1) + '초';
+    });
+  }
+  /* ------------------------------ map ------------------------------------- */
+  var mapCfg = null;
+  function runMap() {
+    var vx = $('mpX').value, ly = $('mpY').value;
+    if (!ly) { $('mpMsg').textContent = 'k를 바꿀 층이 없습니다. 층을 먼저 추가하세요.'; return; }
+    var x0 = numOf('mpX0', 0), x1 = numOf('mpX1', 100), nx = Math.max(3, Math.min(81, Math.round(numOf('mpNx', 31))));
+    var y0 = numOf('mpY0', 0.01), y1 = numOf('mpY1', 0.4), ny = Math.max(3, Math.min(81, Math.round(numOf('mpNy', 25))));
+    $('mpMsg').textContent = '계산 중…';
+    later(function () {
+      var t0 = Date.now(), X = [], Y = [], rows = [], i, j;
+      for (i = 0; i < nx; i++) X.push(x0 + (x1 - x0) * i / (nx - 1));
+      for (j = 0; j < ny; j++) Y.push(y0 + (y1 - y0) * j / (ny - 1));
+      for (j = 0; j < ny; j++) {
+        var row = [];
+        for (i = 0; i < nx; i++) { var s = clone(S); setVar(s, vx, X[i]); layerRef(s, ly).k = Y[j]; var r = solveState(s, 'TE'); row.push(r.ok ? r.dg : NaN); }
+        rows.push(row);
+      }
+      var lx = $('mpX').options[$('mpX').selectedIndex].text, lyn = $('mpY').options[$('mpY').selectedIndex].text;
+      mapCfg = { x: X, y: Y, rows: rows, xLabel: lx, xUnit: 'nm', yLabel: lyn + ' k', vLabel: 'Δg', vUnit: 'cm⁻¹', scale: 'log', decades: 3, h: 300,
+        onPick: function (pi, pj) {
+          var host = $('mpPick'); host.textContent = '';
+          var b = H('button', { class: 'btn small', type: 'button', text: '이 조건 적용: ' + lx + ' ' + X[pi].toFixed(1) + ' nm, k ' + Y[pj].toFixed(3) });
+          b.addEventListener('click', function () { setVar(S, vx, +X[pi].toFixed(2)); layerRef(S, ly).k = +Y[pj].toFixed(4); save(); fillInputs(); computeLoss(); showTab('loss'); });
+          host.appendChild(b);
+        } };
+      U.map2d($('mpMap'), mapCfg);
+      $('mpMsg').textContent = ((Date.now() - t0) / 1000).toFixed(1) + '초';
+    });
+  }
+
+  /* ------------------------------ carrier helpers ------------------------- */
+  function carP() {
+    var c = S.car, p = Object.assign({}, C.P0);
+    p.D = c.D; p.k1 = c.k1; p.k2 = c.k2; p.k3 = c.k3; p.n_tr = c.ntr; p.alpha0 = c.a0; p.tau_w = c.tw * 1e-12; p.alpha_p = c.ap; p.lam_p = c.lp; p.R_top = c.Rt; p.R_bot = c.Rb;
+    return p;
+  }
+  function nzOf(t) { return Math.max(30, Math.min(300, Math.round(t / 2))); }
+  /* everything the carrier model needs for state s: alpha_abs, gamma, weights */
+  function opticsFor(s, opt) {
+    var r = solveState(s, 'TE', opt);
+    if (!r.ok) return null;
+    return { alpha: r.alpha, gamma: r.gammaP, w: E.profileP(r.st, r.neff, nzOf(s.tP)), t: s.tP };
+  }
+  var calCache = {};
+  function refFor(s, p, pump) {
+    var key = JSON.stringify([s.lam, s.nP, s.tP, s.nSub, s.nTop, p, pump, S.car.Fref]);
+    if (calCache[key]) return calCache[key];
+    var b = { lam: s.lam, nP: s.nP, tP: s.tP, nSub: s.nSub, nTop: s.nTop, under: [], cover: [] }, o = opticsFor(b);
+    if (!o) return null;
+    var sigma = C.calibSigma(o.t, o.w, o.gamma, p, S.car.Fref, pump), F0 = C.threshold(o.t, o.w, o.gamma, 0, 0, p, pump, sigma, 1);
+    calCache[key] = { sigma: sigma, F0: F0, o: o };
+    return calCache[key];
+  }
+  function hasAbsorberUnder(s) { return s.under.some(function (L) { return L.t > 0 && nkOf(L, s.lam)[1] > 0; }); }
+  /* threshold ratios for state s: absorption only, quenching only, both */
+  function ratios(s, p, pump, ref) {
+    var q = quenchS(s), Tu = pump === 'bottom' && hasAbsorberUnder(s) ? S.car.Tu : 1;
+    var o = opticsFor(s), o0 = opticsFor(s, { kScale: function (L) { return MAT[L.mat].quench ? 0 : 1; } });
+    if (!o || !o0) return null;
+    var fa = C.threshold(o.t, o.w, o.gamma, o.alpha, 0, p, pump, ref.sigma, Tu) / ref.F0;
+    var fq = C.threshold(o0.t, o0.w, o0.gamma, o0.alpha, q.S, p, pump, ref.sigma, Tu) / ref.F0;
+    var fb = C.threshold(o.t, o.w, o.gamma, o.alpha, q.S, p, pump, ref.sigma, Tu) / ref.F0;
+    return { abs: fa, q: fq, both: fb, S: q.S, spacer: q.spacer, alpha: o.alpha, alpha0: o0.alpha };
+  }
+
+  /* ------------------------------ threshold tab --------------------------- */
+  function runThr() {
+    $('thMsg').textContent = '계산 중… (기준 시료로 σ를 맞추는 데 1–2초)';
+    $('thRun').disabled = true;
+    later(function () {
+      var t0 = Date.now(), p = carP(), pump = S.car.pump, ref = refFor(S, p, pump), tl = $('thTiles'), note = $('thNote');
+      tl.textContent = ''; note.textContent = '';
+      if (!ref) { $('thMsg').textContent = '도파 모드가 없어 계산할 수 없습니다.'; $('thRun').disabled = false; return; }
+      var r = ratios(S, p, pump, ref);
+      if (!r) { $('thMsg').textContent = '도파 모드가 없어 계산할 수 없습니다.'; $('thRun').disabled = false; return; }
+      function f(v) { return v === Infinity ? 'ASE 없음' : fx(v, 2) + '배'; }
+      tl.appendChild(tile('흡수 + quenching', f(r.both), '', 'S = ' + sci(r.S) + ' cm/s, 스페이서 ' + fx(r.spacer, 0) + ' nm', true));
+      tl.appendChild(tile('흡수만 (S = 0)', f(r.abs), '', 'α_{abs} ' + rnd(r.alpha) + ' cm⁻¹'));
+      tl.appendChild(tile('quenching만 (PEDOT k = 0)', f(r.q), '', 'k = 0일 때 남는 α_{abs} ' + rnd(r.alpha0) + ' cm⁻¹ 포함'));
+      tl.appendChild(tile('기준: 유리/페로브스카이트', fx(ref.F0, 1), 'µJ/cm²', 'σ = ' + ref.sigma.toExponential(3) + ' cm² · ' + (pump === 'top' ? '위 펌프' : '기판 쪽 펌프')));
+      var msgs = [];
+      if (r.S === 0) msgs.push('페로브스카이트 바로 아래(스페이서를 지나)에서 CVD PEDOT이나 PEDOT:PSS를 만나지 않아 quenching이 0입니다.');
+      if (r.both === Infinity) msgs.push('필요한 이득(α_abs + α₀ = ' + rnd(r.alpha + S.car.a0) + ' cm⁻¹)이 이 막이 유지할 수 있는 이득보다 커서 ASE가 나지 않습니다. 페로브스카이트를 두껍게 하거나 흡수층을 얇게 해 보세요.');
+      msgs.push('배수는 같은 두께·같은 펌프 방향의 유리/페로브스카이트 대비입니다. 흡수와 quenching의 몫은 단순히 곱해지지 않습니다(둘 다 켠 값을 따로 계산).');
+      note.appendChild(H('ul', null, msgs.map(function (m) { return H('li', { text: m }); })));
+      // curve vs alpha
+      var o = opticsFor(S), DAL = [0, 25, 50, 100, 150, 200, 300, 400, 600, 800, 1200, 1600, 2000, 3000], pts = [];
+      for (var i = 0; i < DAL.length; i++) { var F = C.threshold(o.t, o.w, o.gamma, DAL[i], 0, p, pump, ref.sigma, 1) / ref.F0; if (!isFinite(F)) break; pts.push([DAL[i], F]); }
+      U.chart($('thCurve'), { series: [{ name: '문턱 배수 (흡수만)', color: 'var(--s1)', pts: pts, markers: true }], xLabel: '흡수 손실 α_abs', xUnit: 'cm⁻¹', yLabel: '문턱 배수', h: 260, vlines: [{ x: r.alpha, label: '지금 구조' }],
+        empty: '흡수 손실이 조금만 있어도 ASE가 나지 않는 조건입니다.' });
+      $('thMsg').textContent = ((Date.now() - t0) / 1000).toFixed(1) + '초';
+      $('thRun').disabled = false;
+    });
+  }
+  function runSpacer() {
+    var q = quenchS(S), sp = -1;
+    for (var i = S.under.length - 1; i > q.layer && i >= 0; i--) if (MAT[S.under[i].mat].spacer) { sp = i; break; }
+    if (q.layer < 0 || sp < 0) { $('spMsg').textContent = 'CVD PEDOT(또는 PEDOT:PSS)과 페로브스카이트 사이에 PMMA 같은 스페이서 층이 있어야 합니다. "+PMMA 스페이서" 구조를 눌러 보세요.'; return; }
+    $('spMsg').textContent = '계산 중… (10–30초)'; $('spRun').disabled = true;
+    later(function () {
+      var t0 = Date.now(), p = carP(), pump = S.car.pump, ref = refFor(S, p, pump), SS = [0, 1, 2, 3, 5, 7, 10, 15, 20, 30, 50, 75, 100];
+      var A = [], Q = [], B = [];
+      SS.forEach(function (s) {
+        var st = clone(S); st.under[sp].t = s;
+        var r = ratios(st, p, pump, ref);
+        if (!r) return;
+        if (isFinite(r.abs)) A.push([s, r.abs]); if (isFinite(r.q)) Q.push([s, r.q]); if (isFinite(r.both)) B.push([s, r.both]);
+      });
+      U.chart($('spChart'), { series: [{ name: '둘 다', color: 'var(--s1)', pts: B, markers: true }, { name: '흡수만', color: 'var(--s2)', pts: A, dash: true }, { name: 'quenching만', color: 'var(--s3)', pts: Q, dash: true }],
+        xLabel: '스페이서 두께', xUnit: 'nm', yLabel: '문턱 배수', h: 280, vlines: [{ x: S.under[sp].t, label: '지금' }] });
+      $('spMsg').textContent = ((Date.now() - t0) / 1000).toFixed(1) + '초 · ' + (pump === 'top' ? '위 펌프' : '기판 쪽 펌프') + ', λ_q ' + S.car.lq + ' nm';
+      $('spRun').disabled = false;
+    });
+  }
+
+  /* ------------------------------ senior samples -------------------------- */
+  var SR_DEF = [
+    ['2025.06', '유리/FAPbBr₃ (기준)', 555, ['P'], '45 µJ/cm²'],
+    ['2025.06', 'ITO/PSS/FAPbBr₃/TPBi', 555, ['ITO', 'PSS:40', 'P', 'TPBi'], '76 µJ/cm²'],
+    ['2025.06', 'ITO/CVD/FAPbBr₃', 555, ['ITO', 'CVD:50', 'P'], '142 µJ/cm²'],
+    ['2025.06', 'ITO/CVD/FAPbBr₃/TPBi', 555, ['ITO', 'CVD:50', 'P', 'TPBi'], '340 µJ/cm²'],
+    ['2025.10', 'ITO/PSS 34/FAPbBr₃/TPBi', 555, ['ITO', 'PSS:34', 'P', 'TPBi'], '11 µW'],
+    ['2025.10', 'ITO/PSS 70/FAPbBr₃/TPBi', 555, ['ITO', 'PSS:70', 'P', 'TPBi'], '12 µW'],
+    ['2025.10', 'ITO/PSS 34/FAPbBr₃/TPBi/Ag', 555, ['ITO', 'PSS:34', 'P', 'TPBi', 'Ag'], '61 µW'],
+    ['2025.10', 'ITO/PSS 70/FAPbBr₃/TPBi/Ag', 555, ['ITO', 'PSS:70', 'P', 'TPBi', 'Ag'], '48 µW'],
+    ['2025.10', 'ITO/CVD 41/FAPbBr₃/TPBi', 555, ['ITO', 'CVD:41', 'P', 'TPBi'], '50 µW'],
+    ['2025.10', '스퍼터 ITO/CVD 41/FAPbBr₃/TPBi', 555, ['sITO', 'CVD:41', 'P', 'TPBi'], '75 µW'],
+    ['2025.10', 'ITO/CVD 41/FAPbBr₃/TPBi/Ag', 555, ['ITO', 'CVD:41', 'P', 'TPBi', 'Ag'], '≥ 4000 µW'],
+    ['2025.10', 'ITO/CVD 69/FAPbBr₃/TPBi/Ag', 555, ['ITO', 'CVD:69', 'P', 'TPBi', 'Ag'], 'ASE 없음'],
+    ['2025.10', '스퍼터 ITO/CVD 41/FAPbBr₃/TPBi/Ag', 555, ['sITO', 'CVD:41', 'P', 'TPBi', 'Ag'], 'ASE 없음'],
+    ['2025.10', 'ITO/PSS/MAPbI₃', 790, ['ITO', 'PSS:34', 'P'], '50 µW'],
+    ['2025.10', 'ITO/CVD 41/MAPbI₃', 790, ['ITO', 'CVD:41', 'P'], '190 µW'],
+    ['2025.10', '스퍼터 ITO/CVD 41/MAPbI₃', 790, ['sITO', 'CVD:41', 'P'], '250 µW'],
+    ['2026.03', '유리/PSS/FAPbBr₃', 555, ['PSS:40', 'P'], '50'],
+    ['2026.03', '유리/CVD 62/FAPbBr₃', 555, ['CVD:62', 'P'], '약 2000']
+  ];
+  var SR_CMP = [
+    ['2025.06 (TPBi 있음)', 555, ['ITO', 'PSS:40', 'P', 'TPBi'], ['ITO', 'CVD:50', 'P', 'TPBi'], 340 / 76, '76 → 340'],
+    ['2025.10 (TPBi 있음)', 555, ['ITO', 'PSS:34', 'P', 'TPBi'], ['ITO', 'CVD:41', 'P', 'TPBi'], 50 / 11, '11 → 50'],
+    ['2025.10 MAPbI₃', 790, ['ITO', 'PSS:34', 'P'], ['ITO', 'CVD:41', 'P'], 190 / 50, '50 → 190'],
+    ['2026.03 (유리 위)', 555, ['PSS:40', 'P'], ['CVD:62', 'P'], 40, '50 → 약 2000']
+  ];
+  var SR_PAIR = [
+    ['TPBi 추가 (CVD, 2025.06)', 555, ['ITO', 'CVD:50', 'P'], ['ITO', 'CVD:50', 'P', 'TPBi'], '142 → 340 (×2.4)'],
+    ['Ag 추가 (PSS 34, 2025.10)', 555, ['ITO', 'PSS:34', 'P', 'TPBi'], ['ITO', 'PSS:34', 'P', 'TPBi', 'Ag'], '11 → 61 (×5.5)'],
+    ['Ag 추가 (PSS 70, 2025.10)', 555, ['ITO', 'PSS:70', 'P', 'TPBi'], ['ITO', 'PSS:70', 'P', 'TPBi', 'Ag'], '12 → 48 (×4)'],
+    ['Ag 추가 (CVD 41, 2025.10)', 555, ['ITO', 'CVD:41', 'P', 'TPBi'], ['ITO', 'CVD:41', 'P', 'TPBi', 'Ag'], '50 → ≥ 4000 (≥ ×80)'],
+    ['ITO → 스퍼터 ITO (CVD 41)', 555, ['ITO', 'CVD:41', 'P', 'TPBi'], ['sITO', 'CVD:41', 'P', 'TPBi'], '50 → 75 (×1.5)'],
+    ['ITO → 스퍼터 ITO (MAPbI₃)', 790, ['ITO', 'CVD:41', 'P'], ['sITO', 'CVD:41', 'P'], '190 → 250 (×1.3)'],
+    ['PSS 34 → 70 (Ag 있음)', 555, ['ITO', 'PSS:34', 'P', 'TPBi', 'Ag'], ['ITO', 'PSS:70', 'P', 'TPBi', 'Ag'], '61 → 48']
+  ];
+  /* tokens -> state-like object with the senior assumptions */
+  function srState(lam, toks) {
+    var r = S.sr, fa = lam < 650, s = { lam: lam, nP: fa ? 2.25 : 2.5, tP: fa ? r.tFA : r.tMA, nSub: 1.52, nTop: 1, under: [], cover: [] }, below = true;
+    toks.forEach(function (tk) {
+      var q = tk.split(':'), nm = q[0];
+      if (nm === 'P') { below = false; return; }
+      var L;
+      if (nm === 'ITO') L = { mat: 'ITO', t: 150, n: fa ? 1.95 : 1.75, k: fa ? r.kI555 : 0.012 };
+      else if (nm === 'sITO') L = { mat: 'sITO', t: 150, n: fa ? 1.95 : 1.75, k: fa ? 0.025 : 0.035 };
+      else if (nm === 'PSS') L = { mat: 'PSS', t: +q[1], n: fa ? 1.45 : 1.40, k: fa ? r.kP555 : r.kP790 };
+      else if (nm === 'CVD') L = { mat: 'CVD', t: +q[1], n: fa ? 1.45 : 1.30, k: fa ? r.kC555 : r.kC790 };
+      else if (nm === 'TPBi') L = { mat: 'TPBi', t: r.tT, n: 1.75, k: 0 };
+      else if (nm === 'Ag') L = { mat: 'Ag', t: 100, n: fa ? 0.13 : 0.15, k: fa ? 3.4 : 5.3 };
+      (below ? s.under : s.cover).push(L);
+    });
+    return s;
+  }
+  function srDg(lam, toks) { var r = solveState(srState(lam, toks), 'TE'); return r.ok ? r : null; }
+  var srCarrier = null;
+  function runSenior() {
+    readInputs(); save();
+    var rows = SR_DEF.map(function (d) { var r = srDg(d[2], d[3]); return [d[0], d[1], d[4], r ? fx(r.gammaP, 3) : '–', r ? rnd(r.alpha) : '–', r ? rnd(r.dg) : '–']; });
+    var t1 = { cols: ['회차', '구조', '실측 문턱', 'Γ_{P}', 'α_{abs} (cm⁻¹)', 'Δg (cm⁻¹)'], rows: rows };
+    var h1 = $('srTab1'); h1.textContent = ''; h1.appendChild(U.makeTable(t1)); h1.appendChild(H('div', { class: 'btnrow' }, [U.copyButton(t1)]));
+    var rows2 = SR_CMP.map(function (c, i) {
+      var a = srDg(c[1], c[2]), b = srDg(c[1], c[3]);
+      var car = srCarrier && srCarrier[i] != null ? (srCarrier[i] === Infinity ? 'ASE 없음' : fx(srCarrier[i], 2) + '배') : '–';
+      return [c[0], c[5], fx(c[4], 1) + '배', a ? rnd(a.dg) : '–', b ? rnd(b.dg) : '–', a && b ? fx(b.dg / a.dg, 1) + '배' : '–', car];
+    });
+    var t2 = { cols: ['비교', '실측', '실측 배수', 'Δg PSS', 'Δg CVD', 'Δg 비', '캐리어 모델 배수'], rows: rows2 };
+    var h2 = $('srTab2'); h2.textContent = ''; h2.appendChild(U.makeTable(t2)); h2.appendChild(H('div', { class: 'btnrow' }, [U.copyButton(t2)]));
+    var rows3 = SR_PAIR.map(function (c) { var a = srDg(c[1], c[2]), b = srDg(c[1], c[3]); return [c[0], c[4], a ? rnd(a.dg) : '–', b ? rnd(b.dg) : '–', a && b ? (b.dg >= a.dg ? '+' : '') + rnd(b.dg - a.dg) : '–']; });
+    var t3 = { cols: ['쌍', '실측', 'Δg 전 (cm⁻¹)', 'Δg 후 (cm⁻¹)', '변화'], rows: rows3 };
+    var h3 = $('srTab3'); h3.textContent = ''; h3.appendChild(U.makeTable(t3)); h3.appendChild(H('div', { class: 'btnrow' }, [U.copyButton(t3)]));
+  }
+  function runSeniorCarrier() {
+    $('srMsg').textContent = '캐리어 모델 계산 중… (10–20초)'; $('srCar').disabled = true;
+    later(function () {
+      var t0 = Date.now(), p = carP(), pump = S.car.pump;
+      srCarrier = SR_CMP.map(function (c) {
+        var a = srState(c[1], c[2]), b = srState(c[1], c[3]), ref = refFor(a, p, pump);
+        if (!ref) return null;
+        var oa = opticsFor(a), ob = opticsFor(b);
+        if (!oa || !ob) return null;
+        var Ta = pump === 'bottom' ? S.car.Tu : 1, Tb = Ta;
+        var Fa = C.threshold(oa.t, oa.w, oa.gamma, oa.alpha, 0, p, pump, ref.sigma, Ta), Fb = C.threshold(ob.t, ob.w, ob.gamma, ob.alpha, 0, p, pump, ref.sigma, Tb);
+        return isFinite(Fa) ? Fb / Fa : null;
+      });
+      runSenior();
+      $('srMsg').textContent = ((Date.now() - t0) / 1000).toFixed(1) + '초 · 흡수만, ' + (pump === 'top' ? '위 펌프' : '기판 쪽 펌프');
+      $('srCar').disabled = false;
+    });
+  }
+
+  /* ------------------------------ Purdue spec ----------------------------- */
+  function runSpec() {
+    $('spcMsg').textContent = '계산 중…';
+    later(function () {
+      var t0 = Date.now(), lam = numOf('spLam', 555), tP = numOf('spTP', 250), nP = numOf('spNP', 2.25), tT = numOf('spTT', 50), ag = $('spAg').value === '1';
+      var refT = numOf('spRefT', 34), refK = numOf('spRefK', 0.02), litK = numOf('spLitK', 0.15);
+      function st(layer) {
+        var s = { lam: lam, nP: nP, tP: tP, nSub: 1.52, nTop: 1, under: [{ mat: 'ITO', t: 150, n: null, k: null }], cover: [{ mat: 'TPBi', t: tT, n: null, k: null }] };
+        if (layer) s.under.push(layer);
+        if (ag) s.cover.push({ mat: 'Ag', t: 100, n: null, k: null });
+        return s;
+      }
+      function alpha(layer) { var r = solveState(st(layer), 'TE'); return r.ok ? r.alpha : NaN; }
+      var pssN = nkAuto('PSS', lam)[0], cvdN = nkAuto('CVD', lam)[0];
+      var refLoss = alpha({ mat: 'PSS', t: refT, n: pssN, k: refK }) - alpha({ mat: 'PSS', t: refT, n: pssN, k: 0 });
+      var TS = [5, 10, 15, 20, 25, 30, 40, 50, 60, 70], pts = [], rows = [];
+      TS.forEach(function (tc) {
+        var a0 = alpha({ mat: 'CVD', t: tc, n: cvdN, k: 0 }), f = function (k) { return alpha({ mat: 'CVD', t: tc, n: cvdN, k: k }) - a0; };
+        var lo = 0, hi = 2;
+        if (f(hi) < refLoss) lo = hi; else for (var i = 0; i < 30; i++) { var m = (lo + hi) / 2; if (f(m) <= refLoss) lo = m; else hi = m; }
+        var lit = f(litK);
+        pts.push([tc, lo]); rows.push([tc, fx(lo, 3), rnd(lit), fx(lit / refLoss, 1) + '배']);
+      });
+      U.chart($('spcChart'), { series: [{ name: '허용 k', color: 'var(--s1)', pts: pts, markers: true }], xLabel: 'CVD PEDOT 두께', xUnit: 'nm', yLabel: '허용 CVD k', h: 260, yZero: true, table: false });
+      var tb = { cols: ['CVD 두께 (nm)', '허용 k (PSS 수준)', 'k ' + litK + '일 때 PEDOT 몫 (cm⁻¹)', 'PSS 대비'], rows: rows };
+      var h = $('spcTable'); h.textContent = '';
+      h.appendChild(H('p', { class: 'hint', text: '기준 PEDOT:PSS ' + refT + ' nm(k ' + refK + ')의 PEDOT 몫 손실: ' + rnd(refLoss) + ' cm⁻¹. ITO 150 nm, 유리 n 1.52, 위는 공기.' }));
+      h.appendChild(U.makeTable(tb)); h.appendChild(H('div', { class: 'btnrow' }, [U.copyButton(tb)]));
+      $('spcMsg').textContent = ((Date.now() - t0) / 1000).toFixed(1) + '초';
+    });
+  }
+
+  /* ------------------------------ k estimation ---------------------------- */
+  var kuVal = null;
+  function runKu() {
+    var lam = numOf('kuLam', 555), d = numOf('kuD', 45), T = numOf('kuT', 85) / 100, R = numOf('kuR', 5) / 100, Tr = numOf('kuRef', 100) / 100;
+    if (!(d > 0 && T > 0 && Tr > 0 && R < 1)) { $('kuMsg').textContent = '값을 확인하세요.'; return; }
+    var a = Math.log((1 - R) * Tr / T) / (d * 1e-7), k = a * lam * 1e-7 / (4 * Math.PI);
+    kuVal = k;
+    $('kuMsg').textContent = 'α ≈ ' + rnd(a) + ' cm⁻¹, k ≈ ' + fx(k, 4) + (k < 0 ? ' (음수: R이나 T_기준을 확인하세요)' : '');
+    $('kuApply').hidden = !(k >= 0) || !$('kuLayer').value;
+  }
+  function applyKu() { var id = $('kuLayer').value; if (!id || kuVal == null) return; layerRef(S, id).k = +kuVal.toFixed(4); save(); renderLayers(); computeLoss(); showTab('loss'); }
+
+  /* ------------------------------ validation ------------------------------ */
+  function runValid() {
+    $('vMsg').textContent = '실행 중…'; $('vRun').disabled = true;
+    later(function () {
+      var rows = [];
+      function add(name, got, ref, tol, unit) { var ok = Math.abs(got - ref) <= tol * Math.abs(ref); rows.push([name, sig(got, 6) + (unit || ''), sig(ref, 6) + (unit || ''), ok ? '통과' : '확인 필요']); }
+      var ex = { lam: 535, nSub: 1.52, nTop: 1, layers: [{ key: 'A', n: 1.5, k: 0.1, t: 30 }, { key: 'B', n: 1.49, k: 0, t: 100 }, { key: 'P', n: 2.25, k: 0, t: 200 }] };
+      var a = E.solveFlat(E.build(ex), 'TE'), b = E.solveFlat(E.build(ex), 'TM');
+      add('TE0 흡수 손실, 535 nm 예제 (파이썬 복소 전달행렬)', a.alpha, 21.4788, 1e-4, ' cm⁻¹');
+      add('TM0 흡수 손실, 같은 예제', b.alpha, 106.1995, 1e-4, ' cm⁻¹');
+      var c = E.solveFlat(E.build({ lam: 555, nSub: 1.52, nTop: 1, layers: [{ key: 'C', n: 1.45, k: 0.15, t: 45 }, { key: 'P', n: 2.25, k: 0, t: 150 }] }), 'TE');
+      add('유리/CVD 45/FAPbBr₃ 150: α_abs (보고서 값)', c.alpha, 1912.9, 1e-3, ' cm⁻¹');
+      add('같은 구조: Γ_CVD × 4πk/λ (섭동 근사, 1.4% 차이 예상)', c.layers.C.gamma * 4 * Math.PI * 0.15 / 555 * 1e7, c.alpha, 0.02, ' cm⁻¹');
+      var c2 = E.solveFlat(E.build({ lam: 555, nSub: 1.52, nTop: 1, layers: [{ key: 'C', n: 1.45, k: 0.15, t: 45 }, { key: 'M', n: 1.49, k: 0, t: 30 }, { key: 'P', n: 2.25, k: 0, t: 150 }] }), 'TE');
+      var g = 2 * Math.PI / 555 * Math.sqrt(1.963 * 1.963 - 1.49 * 1.49);
+      add('PMMA 30 nm에서 흡수 감소 비 (지수식 e^{−2γs})', c2.alpha / c.alpha, Math.exp(-2 * g * 30), 0.02, '');
+      // TE0 cutoff of glass/MAPbI3 (Nanoscale 2026): solve at 30.5 and 31.2 nm
+      var lo = E.solveFlat(E.build({ lam: 790, nSub: 1.51, nTop: 1, layers: [{ key: 'P', n: 2.55, k: 0, t: 30.5 }] }), 'TE');
+      var hi = E.solveFlat(E.build({ lam: 790, nSub: 1.51, nTop: 1, layers: [{ key: 'P', n: 2.55, k: 0, t: 31.2 }] }), 'TE');
+      rows.push(['유리/MAPbI₃ TE0 차단 두께 (해석해 30.8 nm)', (lo.ok ? '30.5 nm에서 모드 있음' : '30.5 nm에서 모드 없음'), (hi.ok ? '31.2 nm에서 모드 있음' : '31.2 nm에서 모드 없음'), !lo.ok && hi.ok ? '통과' : '확인 필요']);
+      // diffusion decay with an absorbing boundary
+      var p = Object.assign({}, C.P0), nz = 75, dz = 150e-7 / nz, dt = 0.05e-12, D = p.D, Sx = 1e7, Se = Sx / (1 + Sx * dz / (2 * D)), r = D * dt / (dz * dz);
+      var n = new Float64Array(nz).fill(1), diag = new Float64Array(nz).fill(1 + 2 * r), cp = new Float64Array(nz), dp = new Float64Array(nz), tot = [];
+      diag[0] = 1 + r + Se * dt / dz; diag[nz - 1] = 1 + r;
+      for (var s = 0; s < 12000; s++) {
+        cp[0] = -r / diag[0]; dp[0] = n[0] / diag[0];
+        for (var i = 1; i < nz; i++) { var m = diag[i] + r * cp[i - 1]; cp[i] = i < nz - 1 ? -r / m : 0; dp[i] = (n[i] + r * dp[i - 1]) / m; }
+        n[nz - 1] = dp[nz - 1]; for (i = nz - 2; i >= 0; i--) n[i] = dp[i] - cp[i] * n[i + 1];
+        var sum = 0; for (i = 0; i < nz; i++) sum += n[i]; tot.push(sum);
+      }
+      var tau = -(6000 * dt) / Math.log(tot[11999] / tot[5999]) * 1e12;
+      add('확산 소멸 시간 τ = 4d²/(π²D), d 150 nm (해석해)', tau, 4 * Math.pow(150e-7, 2) / (Math.PI * Math.PI * D) * 1e12, 0.02, ' ps');
+      // calibrated sigma
+      var o = opticsFor({ lam: 555, nP: 2.25, tP: 150, nSub: 1.52, nTop: 1, under: [], cover: [] }), sg = C.calibSigma(150, o.w, o.gamma, Object.assign({}, C.P0), 45, 'top');
+      add('기본 매개변수의 σ (파이썬 carrier.py)', sg, 2.1395e-17, 2e-3, ' cm²');
+      var tb = { cols: ['항목', '이 브라우저', '기준', '판정'], rows: rows };
+      var h = $('vOut'); h.textContent = ''; h.appendChild(U.makeTable(tb));
+      $('vMsg').textContent = rows.filter(function (r) { return r[3] === '통과'; }).length + ' / ' + rows.length + ' 통과';
+      $('vRun').disabled = false;
+    });
+  }
+
+  /* ------------------------------ wiring ---------------------------------- */
+  function applyPreset(v) {
+    if (PRESET[v]) { var p = PRESET[v]; S.lam = p.lam; S.nP = p.nP; S.tP = p.tP; S.nSub = p.nSub; S.under.concat(S.cover).forEach(function (L) { L.n = null; L.k = null; }); }
+    S.preset = v; calCache = {};
+    save(); fillInputs(); computeLoss();
+  }
+  function applyStack(k) {
+    var d = STACKS[k];
+    S.under = d.under.map(function (q) { return { mat: q[0], t: q[1], n: null, k: null }; });
+    S.cover = d.cover.map(function (q) { return { mat: q[0], t: q[1], n: null, k: null }; });
+    ['swVar', 'mpX', 'mpY'].forEach(function (id) { delete $(id).dataset.init; });
+    save(); renderLayers(); computeLoss();
+  }
+  function init() {
+    load();
+    fillInputs();
+    $('preset').addEventListener('change', function () { applyPreset($('preset').value); });
+    SIMPLE.forEach(function (k) { $(k).addEventListener('input', function () { if (k === 'lam' || k === 'nP' || k === 'tP' || k === 'nSub') $('preset').value = 'custom'; changed(k === 'lam'); }); });
+    Object.keys(CAR).forEach(function (k) { $(CAR[k]).addEventListener('change', function () { readInputs(); save(); calCache = {}; }); });
+    Object.keys(SR).forEach(function (k) { $(SR[k]).addEventListener('change', function () { srCarrier = null; runSenior(); }); });
+    document.querySelectorAll('[data-stack]').forEach(function (b) { b.addEventListener('click', function () { applyStack(b.getAttribute('data-stack')); }); });
+    $('addUnder').addEventListener('click', function () { S.under.push({ mat: 'PMMA', t: 20, n: null, k: null }); changed(true); });
+    $('addCover').addEventListener('click', function () { S.cover.push({ mat: 'TPBi', t: 50, n: null, k: null }); changed(true); });
+    $('tabs').addEventListener('click', function (e) { var b = e.target.closest('[data-go]'); if (b) showTab(b.getAttribute('data-go')); });
+    $('tabs').addEventListener('keydown', function (e) {
+      if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+      var btns = Array.prototype.slice.call(document.querySelectorAll('#tabs [data-go]')), i = btns.findIndex(function (b) { return b.getAttribute('data-go') === curTab; });
+      var n = btns[(i + (e.key === 'ArrowRight' ? 1 : btns.length - 1)) % btns.length]; showTab(n.getAttribute('data-go')); n.focus(); e.preventDefault();
+    });
+    $('tabHelp').addEventListener('click', function () { jumpTo(HELP[curTab] || 'd-top'); });
+    document.querySelectorAll('[data-jump]').forEach(function (b) { b.addEventListener('click', function () { var el = $(b.getAttribute('data-jump')); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }); });
+    $('jumpBtn').addEventListener('click', function () { $('results').scrollIntoView({ behavior: 'smooth' }); });
+    $('swVar').addEventListener('change', setSweepRange); $('mpX').addEventListener('change', setMapRange);
+    $('swRun').addEventListener('click', runSweep); $('mpRun').addEventListener('click', runMap);
+    $('thRun').addEventListener('click', function () { readInputs(); save(); runThr(); });
+    $('spRun').addEventListener('click', function () { readInputs(); save(); runSpacer(); });
+    $('srRun').addEventListener('click', function () { srCarrier = null; runSenior(); });
+    $('srReset').addEventListener('click', function () { S.sr = clone(DEFAULT.sr); srCarrier = null; fillInputs(); runSenior(); save(); });
+    $('srCar').addEventListener('click', function () { readInputs(); save(); runSeniorCarrier(); });
+    $('spcRun').addEventListener('click', runSpec);
+    $('kuRun').addEventListener('click', runKu); $('kuApply').addEventListener('click', applyKu);
+    $('vRun').addEventListener('click', runValid);
+    $('copyCfg').addEventListener('click', function () { U.copyText(JSON.stringify(S), $('copyCfg')); });
+    $('pasteCfg').addEventListener('click', function () { $('pasteBox').hidden = !$('pasteBox').hidden; });
+    $('applyCfg').addEventListener('click', function () {
+      try { var o = JSON.parse($('cfgText').value); S = merge(clone(DEFAULT), o); save(); fillInputs(); computeLoss(); runSenior(); $('cfgMsg').textContent = '적용했습니다.'; }
+      catch (e) { $('cfgMsg').textContent = 'JSON을 읽을 수 없습니다.'; }
+    });
+    $('resetCfg').addEventListener('click', function () { S = clone(DEFAULT); save(); calCache = {}; fillInputs(); computeLoss(); runSenior(); });
+    var resizeT = null; window.addEventListener('resize', function () { clearTimeout(resizeT); resizeT = setTimeout(U.redrawAll, 150); });
+    var first = 'loss'; try { first = localStorage.getItem(TAB_KEY) || 'loss'; } catch (e) { /* ignore */ }
+    showTab(first);
+    computeLoss(); runSenior();
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
+})();
+
+</script>
+</body>
+</html>
